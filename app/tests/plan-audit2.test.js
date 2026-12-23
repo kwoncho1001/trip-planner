@@ -3,11 +3,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function run(ctx) {
   const errors = [];
 
-  // 1. Clear the plan. MAKE SURE the header shows "0일 / 70일".
+  // 1. Clear the plan. MAKE SURE the header shows "0일 / 47일".
   if (ctx?.store?.setPlan) {
     await ctx.store.setPlan({
       version: 1,
-      startDate: "2026-12-13",
+      startDate: "2027-01-11",
       budget: { dailyMiscKRW: 5000, mealsPerDay: 3 },
       stops: []
     });
@@ -18,8 +18,8 @@ export async function run(ctx) {
 
   const headerProgressEl = document.querySelector("#progress-bar") || document.querySelector("#app-header");
   const headerText = headerProgressEl ? headerProgressEl.textContent : "";
-  if (!headerText.includes("0일 / 70일")) {
-    errors.push(`expected header to show "0일 / 70일", got "${headerText.trim()}"`);
+  if (!headerText.includes("0일 / 47일")) {
+    errors.push(`expected header to show "0일 / 47일", got "${headerText.trim()}"`);
   }
 
   // 2. Add "홍콩", "선전", "광저우". Set a leg cost on 홍콩→선전. Move "선전" up. MAKE SURE no leg shows the old cost for a new pair.
@@ -30,7 +30,7 @@ export async function run(ctx) {
   } else if (ctx?.store?.setPlan) {
     await ctx.store.setPlan({
       version: 1,
-      startDate: "2026-12-13",
+      startDate: "2027-01-11",
       budget: { dailyMiscKRW: 5000, mealsPerDay: 3 },
       stops: [
         { key: "s1", cityId: "city:홍콩", nights: 1, note: "", excludeBudget: false, leg: { mode: null, hours: null, cost: null, currency: null, overnight: false } },

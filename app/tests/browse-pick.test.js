@@ -3,23 +3,23 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function run(ctx) {
   const errors = [];
 
-  // 3. emit city:focus { cityId: "city:홍콩", source: "map" }, wait 1000 ms. MAKE SURE #pane-browse [data-spot-id] count is at least 100.
+  // 3. emit city:focus { cityId: "city:나트랑", source: "map" }, wait 1000 ms. MAKE SURE #pane-browse [data-spot-id] count is at least 90.
   if (ctx?.bus?.emit) {
-    ctx.bus.emit('city:focus', { cityId: 'city:홍콩', source: 'map' });
+    ctx.bus.emit('city:focus', { cityId: 'city:나트랑', source: 'map' });
   } else {
     errors.push('ctx.bus.emit is not available');
   }
   await sleep(1000);
 
   const spotCards = document.querySelectorAll('#pane-browse [data-spot-id]');
-  if (spotCards.length < 100) {
-    errors.push(`#pane-browse [data-spot-id] count < 100 (got ${spotCards.length})`);
+  if (spotCards.length < 90) {
+    errors.push(`#pane-browse [data-spot-id] count < 90 (got ${spotCards.length})`);
   }
 
-  // 4. In it, keep a reference to the card [data-spot-id="hk-victoria-peak"], click its [data-pick="like"], wait 300 ms.
-  const card = document.querySelector('#pane-browse [data-spot-id="hk-victoria-peak"]');
+  // 4. In it, keep a reference to the card [data-spot-id="nhatrang-t3a-i-resort-hot-springs"], click its [data-pick="like"], wait 300 ms.
+  const card = document.querySelector('#pane-browse [data-spot-id="nhatrang-t3a-i-resort-hot-springs"]');
   if (!card) {
-    errors.push('card [data-spot-id="hk-victoria-peak"] not found');
+    errors.push('card [data-spot-id="nhatrang-t3a-i-resort-hot-springs"] not found');
   } else {
     const likeBtn = card.querySelector('[data-pick="like"]');
     if (!likeBtn) {
@@ -28,10 +28,10 @@ export async function run(ctx) {
       likeBtn.click();
       await sleep(300);
 
-      // 5. In it, MAKE SURE getPick("hk-victoria-peak") === "like", the kept card is still isConnected, and it has class is-like.
-      const pick = ctx?.store?.getPick ? ctx.store.getPick('hk-victoria-peak') : null;
+      // 5. In it, MAKE SURE getPick("nhatrang-t3a-i-resort-hot-springs") === "like", the kept card is still isConnected, and it has class is-like.
+      const pick = ctx?.store?.getPick ? ctx.store.getPick('nhatrang-t3a-i-resort-hot-springs') : null;
       if (pick !== 'like') {
-        errors.push(`getPick("hk-victoria-peak") expected "like", got "${pick}"`);
+        errors.push(`getPick("nhatrang-t3a-i-resort-hot-springs") expected "like", got "${pick}"`);
       }
       if (!card.isConnected) {
         errors.push('card is not isConnected');

@@ -2,8 +2,8 @@ export async function run(ctx) {
   const errors = [];
 
   const cities = ctx?.data?.cities ?? [];
-  if (cities.length < 690) {
-    errors.push(`cities count < 690: got ${cities.length}`);
+  if (cities.length < 309) {
+    errors.push(`cities count < 309: got ${cities.length}`);
   }
   const invalidCities = cities.filter((c) => typeof c?.id !== 'string' || !c.id.startsWith('city:'));
   if (invalidCities.length > 0) {

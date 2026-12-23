@@ -3,12 +3,12 @@ export async function run(ctx) {
 
   const plan = {
     version: 1,
-    startDate: "2026-12-13",
+    startDate: "2027-01-11",
     budget: { dailyMiscKRW: 5000, mealsPerDay: 3 },
     stops: [
       {
         key: "s1",
-        cityId: "city:홍콩",
+        cityId: "city:프놈펜",
         nights: 3,
         note: "",
         excludeBudget: false,
@@ -16,7 +16,7 @@ export async function run(ctx) {
       },
       {
         key: "s2",
-        cityId: "city:선전",
+        cityId: "city:바탐방",
         nights: 2,
         note: "",
         excludeBudget: false,
@@ -24,7 +24,7 @@ export async function run(ctx) {
       },
       {
         key: "s3",
-        cityId: "city:광저우",
+        cityId: "city:호찌민",
         nights: 4,
         note: "",
         excludeBudget: false,
@@ -47,8 +47,8 @@ export async function run(ctx) {
     const thirdStop = stopEls[2];
     const arriveEl = thirdStop.querySelector(".stop-arrive");
     const arriveText = arriveEl ? arriveEl.textContent : "";
-    if (!arriveText.includes("12/18")) {
-      errors.push(`third stop .stop-arrive expected to contain "12/18", got "${arriveText}"`);
+    if (!arriveText.includes("1/16")) {
+      errors.push(`third stop .stop-arrive expected to contain "1/16", got "${arriveText}"`);
     }
 
     const moveUpBtn = thirdStop.querySelector('[data-action="move-up"]');
@@ -62,8 +62,8 @@ export async function run(ctx) {
   await new Promise((r) => setTimeout(r, 300));
 
   const updatedPlan = ctx.store.getPlan ? ctx.store.getPlan() : null;
-  if (!updatedPlan?.stops?.[1] || updatedPlan.stops[1].cityId !== "city:광저우") {
-    errors.push(`expected getPlan().stops[1].cityId === "city:광저우", got "${updatedPlan?.stops?.[1]?.cityId}"`);
+  if (!updatedPlan?.stops?.[1] || updatedPlan.stops[1].cityId !== "city:호찌민") {
+    errors.push(`expected getPlan().stops[1].cityId === "city:호찌민", got "${updatedPlan?.stops?.[1]?.cityId}"`);
   }
 
   const pass = errors.length === 0;

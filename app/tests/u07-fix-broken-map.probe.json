@@ -1,0 +1,110 @@
+[
+  {
+    "eval": "(async () => { const deadline = Date.now() + 8000; while (Date.now() < deadline) { if (!document.body.classList.contains('is-booting') && document.querySelector('#map-lens [data-lens]') && document.querySelector('.leaflet-control-zoom-in') && document.querySelector('.map-basemap-control [data-basemap]')) break; await new Promise((r) => setTimeout(r, 50)); } const lens = document.querySelector('#map-lens'); if (!lens) throw new Error('#map-lens missing'); if (lens.querySelectorAll('[data-basemap]').length !== 0) throw new Error('expected 0 [data-basemap] in #map-lens'); if (lens.querySelectorAll('[data-lens]').length !== 3) throw new Error('expected 3 [data-lens] in #map-lens'); const r = lens.getBoundingClientRect(); if (r.left > 16) throw new Error('expected #map-lens left <= 16, got ' + r.left); return { left: r.left }; })()"
+  },
+  {
+    "eval": "(() => { const chips = Array.from(document.querySelectorAll('#map-lens .chip-lens')); if (chips.length !== 3) throw new Error('expected 3 .chip-lens'); for (const el of chips) { const h = el.getBoundingClientRect().height; if (h < 44) throw new Error('.chip-lens height < 44: ' + h); } const sat = document.querySelector('.map-basemap-control [data-basemap]'); if (!sat) throw new Error('.map-basemap-control [data-basemap] missing'); if (sat.getBoundingClientRect().height < 44) throw new Error('basemap height < 44: ' + sat.getBoundingClientRect().height); const zoom = document.querySelector('.leaflet-control-zoom-in'); if (!zoom) throw new Error('.leaflet-control-zoom-in missing'); if (zoom.getBoundingClientRect().height < 44) throw new Error('zoom-in height < 44: ' + zoom.getBoundingClientRect().height); return true; })()"
+  },
+  {
+    "tap": "#mobile-tabs button[data-pane=\"browse\"]"
+  },
+  {
+    "type": ["#global-search .search-input", "광저우"]
+  },
+  {
+    "wait": 250
+  },
+  {
+    "tap": ".search-result-item[data-result-id=\"city:광저우\"]"
+  },
+  {
+    "tap": "#mobile-tabs button[data-pane=\"map\"]"
+  },
+  {
+    "wait": 300
+  },
+  {
+    "eval": "(() => { const wrap = document.querySelector('.map-city-popup .leaflet-popup-content-wrapper'); if (!wrap) throw new Error('.map-city-popup missing'); const wr = wrap.getBoundingClientRect(); if (wr.width <= 220) throw new Error('city popup width <= 220: ' + wr.width); const btns = Array.from(wrap.querySelectorAll('.btn-popup-action')); if (!btns.length) throw new Error('no .btn-popup-action found'); for (const b of btns) { const r = b.getBoundingClientRect(); if (r.left < 0 || r.right > 375) throw new Error('action out of 0..375: ' + r.left + '..' + r.right); } return { width: wr.width, count: btns.length }; })()"
+  },
+  {
+    "tap": ".map-city-popup .btn-popup-action.add-stop"
+  },
+  {
+    "eval": "(() => { const btn = document.querySelector('#map-fit-route'); if (!btn || btn.hidden) throw new Error('#map-fit-route missing or hidden'); const txt = btn.textContent.trim(); if (txt !== '경로 맞춤') throw new Error('expected 경로 맞춤, got ' + txt); const h = btn.getBoundingClientRect().height; if (h < 44) throw new Error('#map-fit-route height < 44: ' + h); return { height: h }; })()"
+  },
+  {
+    "tap": ".map-city-popup .leaflet-popup-close-button"
+  },
+  {
+    "eval": "(() => { while (document.querySelector('#banner-slot .banner-close')) { document.querySelector('#banner-slot .banner-close').click(); } return true; })()"
+  },
+  {
+    "tap": ".leaflet-control-zoom-in"
+  },
+  {
+    "wait": 300
+  },
+  {
+    "tap": ".station-marker"
+  },
+  {
+    "eval": "(() => { const wrap = document.querySelector('.map-transit-popup .leaflet-popup-content-wrapper'); if (!wrap) throw new Error('.map-transit-popup missing'); const bg = getComputedStyle(wrap).backgroundColor; const m = bg.match(/\\d+/g); if (!m || m.length < 3) throw new Error('unparsed bg: ' + bg); const [r, g, b] = m.map(Number); if (!(r < 80 && g < 80 && b < 80)) throw new Error('expected dark transit popup bg, got ' + bg); return { bg }; })()"
+  },
+  {
+    "tap": ".map-transit-popup .leaflet-popup-close-button"
+  },
+  {
+    "tap": "#mobile-tabs button[data-pane=\"browse\"]"
+  },
+  {
+    "type": ["#global-search .search-input", "나트랑"]
+  },
+  {
+    "wait": 250
+  },
+  {
+    "tap": ".search-result-item[data-result-id=\"city:나트랑\"]"
+  },
+  {
+    "tap": ".detail-tab[data-tab=\"spots\"]"
+  },
+  {
+    "tap": ".spot-card[data-spot-id=\"nhatrang-t3a-thap-ba-hot-springs\"] .spot-name.is-map-link"
+  },
+  {
+    "wait": 300
+  },
+  {
+    "eval": "(() => { const popup = document.querySelector('.map-spot-popup'); if (!popup) throw new Error('.map-spot-popup missing'); const photo = popup.querySelector('.spot-popup-photo'); if (!photo) throw new Error('.spot-popup-photo missing'); const pr = photo.getBoundingClientRect(); if (pr.width <= 200) throw new Error('.spot-popup-photo width <= 200: ' + pr.width); const lr = document.querySelector('#map-lens').getBoundingClientRect(); const popRect = popup.getBoundingClientRect(); if (popRect.top < lr.bottom - 1) throw new Error('spot popup overlaps #map-lens: ' + popRect.top + ' < ' + lr.bottom); return { photoWidth: pr.width, popupTop: popRect.top, lensBottom: lr.bottom }; })()"
+  },
+  {
+    "tap": ".spot-popup .btn-spot-like"
+  },
+  {
+    "eval": "(() => { const btn = document.querySelector('.spot-popup .btn-spot-like'); if (!btn) throw new Error('.btn-spot-like missing'); if (!btn.classList.contains('active')) throw new Error('expected active class on .btn-spot-like'); const bg = getComputedStyle(btn).backgroundColor; const m = bg.match(/\\d+/g); if (!m || m.length < 3) throw new Error('unparsed bg: ' + bg); const [r, g, b] = m.map(Number); if (!(g > r && g > b)) throw new Error('expected green bg, got ' + bg); return { bg }; })()"
+  },
+  {
+    "tap": "#mobile-tabs button[data-pane=\"browse\"]"
+  },
+  {
+    "tap": "button.chip[data-cat=\"박물관\"]"
+  },
+  {
+    "eval": "(() => { const card = document.querySelector('.spot-card[data-spot-id=\"nhatrang-t3a-thap-ba-hot-springs\"]'); if (!card) throw new Error('spot card missing'); if (!card.hidden) throw new Error('expected spot card hidden under museum filter'); return true; })()"
+  },
+  {
+    "tap": "#mobile-tabs button[data-pane=\"map\"]"
+  },
+  {
+    "tap": ".spot-marker-pin.pick-like"
+  },
+  {
+    "wait": 300
+  },
+  {
+    "tap": ".spot-popup .btn-spot-detail"
+  },
+  {
+    "eval": "(() => { const pane = document.querySelector('#pane-browse.is-active'); if (!pane) throw new Error('expected #pane-browse.is-active'); const detail = pane.querySelector('.browse-view-detail'); if (!detail || detail.dataset.tab !== 'spots') throw new Error('expected dataset.tab === spots, got ' + detail?.dataset?.tab); const card = pane.querySelector('.spot-card[data-spot-id=\"nhatrang-t3a-thap-ba-hot-springs\"]'); if (!card) throw new Error('spot card missing'); if (card.hidden) throw new Error('expected spot card hidden === false'); const r = card.getBoundingClientRect(); if (r.height <= 0) throw new Error('expected spot card height > 0, got ' + r.height); return { height: r.height }; })()"
+  }
+]

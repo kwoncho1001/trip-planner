@@ -7,16 +7,16 @@ export async function run(ctx) {
 
   const plan = {
     version: 1,
-    startDate: "2026-12-13",
+    startDate: "2027-01-11",
     budget: { dailyMiscKRW: 5000, mealsPerDay: 3 },
     stops: [
       {
         key: "s1",
-        cityId: "city:홍콩",
+        cityId: "city:방콕",
         nights: 2,
         note: "",
         excludeBudget: false,
-        leg: { mode: "train", hours: 2, cost: 75, currency: "HKD", overnight: false }
+        leg: { mode: "train", hours: 2, cost: 75, currency: "THB", overnight: false }
       }
     ]
   };
@@ -31,14 +31,14 @@ export async function run(ctx) {
   // misc = (nights + 1) × dailyMiscKRW
   // leg = util.toKRW(leg.cost, leg.currency)
   // fees = sum of fee.krw of liked spots of that city
-  const city = ctx?.data?.cityById ? ctx.data.cityById("city:홍콩") : null;
+  const city = ctx?.data?.cityById ? ctx.data.cityById("city:방콕") : null;
   const info = city?.info || null;
 
   const nights = 2;
   const mealsPerDay = 3;
   const dailyMiscKRW = 5000;
   const legCost = 75;
-  const legCurrency = "HKD";
+  const legCurrency = "THB";
 
   const lodgingKRW = nights * (Number(info?.lodging?.krw) || 0);
   const foodKRW = (nights + 1) * mealsPerDay * (Number(info?.food?.cheap_meal_krw) || 0);
@@ -48,7 +48,7 @@ export async function run(ctx) {
   let feesKRW = 0;
   if (ctx?.store?.picks && ctx?.data?.spotsOfCity) {
     const picks = ctx.store.picks();
-    const citySpots = ctx.data.spotsOfCity("city:홍콩") || [];
+    const citySpots = ctx.data.spotsOfCity("city:방콕") || [];
     for (const spot of citySpots) {
       if (picks[spot.id]?.v === "like" || picks[spot.id] === "like") {
         feesKRW += Number(spot?.fee?.krw) || 0;

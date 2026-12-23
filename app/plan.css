@@ -131,6 +131,60 @@
   flex-direction: column;
 }
 
+.plan-stops-list .empty-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.plan-empty-guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.plan-empty-step {
+  margin: 0;
+  font: var(--text-callout);
+  color: var(--text-secondary);
+}
+
+.btn-plan-frame {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  font: var(--text-callout);
+  font-weight: 600;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.plan-liked-cities {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.plan-liked-title {
+  font: var(--text-footnote);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.plan-liked-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .plan-stop-row {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
@@ -232,6 +286,10 @@
   gap: var(--space-1);
 }
 
+.stop-actions {
+  gap: var(--space-2);
+}
+
 .btn-icon {
   display: inline-flex;
   align-items: center;
@@ -277,6 +335,17 @@
 
 .btn-icon.btn-del:hover {
   color: var(--color-pass);
+}
+
+.stop-actions .btn-del {
+  margin-left: var(--space-3);
+  color: var(--color-pass);
+}
+
+.stop-actions .btn-del.is-confirm {
+  background: var(--color-pass);
+  color: var(--on-accent);
+  font-weight: 700;
 }
 
 .stop-details {
@@ -389,6 +458,16 @@
   box-sizing: border-box;
 }
 
+.stop-note-row {
+  width: 100%;
+}
+
+.stop-note-row .stop-note-input {
+  width: 100%;
+  margin-top: 0;
+  box-sizing: border-box;
+}
+
 /* Liked spots list under stop (D8) */
 .stop-spots-list {
   display: flex;
@@ -452,11 +531,69 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1);
 }
 
 .leg-dist-text {
   font: var(--text-caption);
   color: var(--text-secondary);
+}
+
+.leg-far-note {
+  font: var(--text-caption);
+  color: var(--color-warning);
+}
+
+.leg-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  color: var(--text-primary);
+  font: var(--text-footnote);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.leg-summary-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leg-summary-caret {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.btn-leg-fill {
+  align-self: flex-start;
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  color: var(--color-accent);
+  font: var(--text-footnote);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.btn-leg-fill:hover {
+  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
 }
 
 .leg-inputs-grid {
@@ -598,6 +735,32 @@
   background: color-mix(in srgb, var(--color-pass) 12%, transparent);
   border-color: var(--color-pass);
   font-weight: 600;
+}
+
+.progress-summary {
+  display: none;
+  cursor: pointer;
+  max-width: 100%;
+  gap: var(--space-1);
+  border: 1px solid var(--border-subtle);
+}
+
+.progress-summary-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.progress-summary::after {
+  content: "▾";
+  flex-shrink: 0;
+  font-size: 10px;
+  line-height: 1;
+}
+
+#progress-bar.is-open .progress-summary::after {
+  content: "▴";
 }
 
 /* Budget section: docs/design/tokens_and_layout.md */
@@ -854,7 +1017,7 @@
   .btn,
   .btn-icon,
   .stepper-btn {
-    min-height: 32px;
+    min-height: 44px;
     box-sizing: border-box;
   }
 
@@ -875,7 +1038,7 @@
   .leg-cost-input {
     min-height: 34px;
     height: 34px;
-    font: var(--text-body);
+    font-size: 16px;
     box-sizing: border-box;
   }
 
@@ -884,11 +1047,11 @@
   }
 
   .dropdown-item {
-    min-height: 32px;
+    min-height: 44px;
   }
 
   .btn-choose-option {
-    min-height: 32px;
+    min-height: 44px;
   }
 
   .budget-stop-breakdown {
@@ -897,12 +1060,45 @@
 
   .budget-input {
     min-height: 34px;
-    font: var(--text-body);
+    font-size: 16px;
   }
+
+  #pane-plan .btn-icon, #pane-plan .stepper-btn { min-width: 44px; min-height: 44px; }
+  #pane-plan .btn-request-transport, #pane-plan .btn-request-optimize { min-height: 44px; }
 
   .stop-note-input {
     min-height: 34px;
-    font: var(--text-body);
+    font-size: 16px;
+  }
+
+  #progress-bar {
+    flex-wrap: nowrap;
+  }
+
+  #progress-bar.is-open {
+    flex-wrap: wrap;
+  }
+
+  #progress-bar .progress-item:not(.progress-summary) {
+    display: none;
+  }
+
+  #progress-bar.is-open .progress-item:not([hidden]) {
+    display: inline-flex;
+  }
+
+  #progress-bar .progress-summary {
+    display: inline-flex;
+    min-height: 32px;
+    height: 32px;
+  }
+
+  #progress-bar.is-open .progress-summary {
+    border-color: var(--color-accent);
+  }
+
+  #progress-bar .progress-summary.is-bad {
+    border-color: var(--color-pass);
   }
 }
 
@@ -1081,6 +1277,10 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 
+.leg-mode-select, .leg-curr-select { min-width: 72px; }
+.plan-request-status { font: var(--text-body); color: var(--text-primary); padding: var(--space-1) 0; }
+.progress-item.is-ok.is-early { color: var(--text-primary); background: var(--fill); }
+
 .sync-token-prev {
   flex: 1;
   min-width: 0;
@@ -1090,4 +1290,125 @@
   background: transparent;
   color: var(--text-primary);
   font: var(--text-body);
+}
+
+
+@media (max-width: 899px) {
+  #progress-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    min-height: 44px;
+    gap: var(--space-2);
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+  }
+
+  .stop-actions {
+    gap: var(--space-2);
+    margin-left: auto;
+  }
+
+  .stop-actions .btn-del {
+    margin-left: var(--space-4);
+  }
+
+  .stop-head .badge-family {
+    order: 10;
+  }
+
+  #pane-plan .btn,
+  #pane-plan .btn-icon,
+  #pane-plan .stepper-btn,
+  #pane-plan .plan-request-row .btn-sm,
+  #pane-plan .btn-request-cancel,
+  #pane-plan .btn-choose-option,
+  #pane-plan .dropdown-item {
+    min-height: 44px;
+    height: auto;
+    touch-action: manipulation;
+  }
+
+  #pane-plan .btn-icon,
+  #pane-plan .stepper-btn,
+  #pane-plan .btn-choose-option {
+    min-width: 44px;
+  }
+
+  #pane-plan .budget-settings-details summary,
+  #pane-plan .plan-export-details summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    touch-action: manipulation;
+  }
+
+  #pane-plan .leg-inputs-grid {
+    gap: var(--space-2);
+  }
+
+  #pane-plan .leg-overnight-label {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  #pane-plan .leg-overnight-checkbox {
+    width: 20px;
+    height: 20px;
+    min-height: 20px;
+  }
+
+  #pane-plan .plan-date-input,
+  #pane-plan .plan-add-city-input,
+  #pane-plan .nights-input,
+  #pane-plan .stop-note-input,
+  #pane-plan .leg-mode-select,
+  #pane-plan .leg-curr-select,
+  #pane-plan .leg-hours-input,
+  #pane-plan .leg-cost-input,
+  #pane-plan .budget-input,
+  #pane-plan .sync-token {
+    font-size: 16px;
+    min-height: 44px;
+    height: 44px;
+    box-sizing: border-box;
+  }
+
+  #pane-plan .leg-hours-input {
+    width: 72px;
+  }
+
+  #pane-plan .leg-cost-input {
+    width: 88px;
+  }
+
+  #pane-plan .budget-input {
+    width: 104px;
+  }
+
+  #pane-plan .copy-fallback {
+    font-size: 16px;
+    min-height: 96px;
+    height: auto;
+  }
+
+  #pane-plan .btn-liked-quick-add {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  #pane-plan .leg-summary {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  #pane-plan .leg-top-row {
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  #pane-plan .btn-leg-fill {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

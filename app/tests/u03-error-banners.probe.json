@@ -1,0 +1,56 @@
+[
+  {
+    "eval": "(async () => { const deadline = Date.now() + 5000; while (Date.now() < deadline) { if (!document.body.classList.contains('is-booting') && !document.getElementById('boot-loading')) break; await new Promise((r) => setTimeout(r, 50)); } if (document.getElementById('boot-loading')) throw new Error('#boot-loading still present after main boot'); if (document.body.classList.contains('is-booting')) throw new Error('body.is-booting still present after main boot'); if (!document.getElementById('pane-map')?.classList.contains('is-active')) throw new Error('#pane-map not active after mobile boot'); })()"
+  },
+  {
+    "eval": "(async () => { const iframe = document.createElement('iframe'); iframe.style.cssText = 'position:fixed;left:0;top:0;width:375px;height:812px;border:0;z-index:99999;background:#fff;'; const baseHref = location.href.split('?')[0]; iframe.srcdoc = '<!doctype html><html><head><meta charset=\"utf-8\"><base href=\"' + baseHref + '\"><link rel=\"stylesheet\" href=\"app/app.css\"></head><body><header id=\"app-header\"><h1 class=\"header-title\">육로 아시아 일주</h1><div id=\"global-search\"></div><div id=\"progress-bar\"></div></header><main id=\"app-main\" class=\"three-pane\"><section id=\"pane-browse\"></section><section id=\"pane-map\"></section><section id=\"pane-plan\"></section></main><nav id=\"mobile-tabs\"><button type=\"button\" data-pane=\"browse\">둘러보기</button><button type=\"button\" data-pane=\"map\">지도</button><button type=\"button\" data-pane=\"plan\">일정</button></nav><div id=\"banner-slot\"></div></body></html>'; let releaseFetch = () => {}; try { const loaded = new Promise((res) => iframe.addEventListener('load', res, { once: true })); document.body.appendChild(iframe); await loaded; const iw = iframe.contentWindow; const idoc = iframe.contentDocument; const origFetch = iw.fetch.bind(iw); const gate = new Promise((res) => { releaseFetch = res; }); iw.fetch = async (...args) => { await gate; return origFetch(...args); }; const s = idoc.createElement('script'); s.type = 'module'; s.textContent = 'import { boot } from \"./app/core.js\"; window.__bootPromise = boot();'; idoc.head.appendChild(s); const deadline = Date.now() + 3000; while (Date.now() < deadline) { if (idoc.getElementById('boot-loading') && idoc.body.classList.contains('is-booting')) break; await new Promise((r) => setTimeout(r, 20)); } const bl = idoc.getElementById('boot-loading'); if (!bl) throw new Error('#boot-loading missing during gated boot'); if (!idoc.body.classList.contains('is-booting')) throw new Error('body.is-booting missing during gated boot'); const blRect = bl.getBoundingClientRect(); const blStyle = iw.getComputedStyle(bl); if (blStyle.display === 'none' || blStyle.visibility === 'hidden' || blRect.width <= 0 || blRect.height <= 0) throw new Error('#boot-loading not visible'); const browseBtn = idoc.querySelector('#mobile-tabs button[data-pane=\"browse\"]'); if (!browseBtn) throw new Error('browse tab missing in iframe'); browseBtn.click(); if (!idoc.getElementById('pane-browse')?.classList.contains('is-active')) throw new Error('#pane-browse did not become .is-active during boot'); releaseFetch(); await iw.__bootPromise; if (idoc.getElementById('boot-loading')) throw new Error('#boot-loading remained after boot'); if (idoc.body.classList.contains('is-booting')) throw new Error('body.is-booting remained after boot'); if (!idoc.getElementById('pane-browse')?.classList.contains('is-active')) throw new Error('#pane-browse lost .is-active after boot finished'); } finally { releaseFetch(); iframe.remove(); } })()"
+  },
+  {
+    "eval": "(() => { const stops = ['city:홍콩', 'city:광저우', 'city:구이린', 'city:양숴', 'city:충칭', 'city:청두'].map((cityId, idx) => ({ key: 's' + (idx + 1), cityId, nights: 2, note: '', excludeBudget: false, leg: { mode: null, hours: null, cost: null, currency: null, overnight: false } })); localStorage.setItem('trip-plan', JSON.stringify({ version: 1, startDate: '2026-12-13', budget: { dailyMiscKRW: 5000, mealsPerDay: 3 }, stops })); return stops.length; })()"
+  },
+  {
+    "reload": true
+  },
+  {
+    "eval": "(async () => { const deadline = Date.now() + 5000; while (Date.now() < deadline) { if (!document.body.classList.contains('is-booting') && document.querySelectorAll('#pane-plan .plan-stop-row').length === 6) break; await new Promise((r) => setTimeout(r, 50)); } if (document.querySelectorAll('#pane-plan .plan-stop-row').length !== 6) throw new Error('expected 6 seeded stops after reload'); })()"
+  },
+  {
+    "tap": "#mobile-tabs button[data-pane=\"browse\"]"
+  },
+  {
+    "tap": "#sync-dot"
+  },
+  {
+    "eval": "(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const pane = document.getElementById('pane-plan'); if (!pane?.classList.contains('is-active')) throw new Error('#pane-plan not active after #sync-dot tap'); const det = pane.querySelector('.plan-sync-section details'); if (!det || !det.open) throw new Error('.plan-sync-section details not open'); const pr = pane.getBoundingClientRect(); const dr = det.getBoundingClientRect(); if (dr.height <= 0 || dr.top < pr.top - 2 || dr.top >= pr.bottom || dr.bottom <= pr.top || dr.top >= window.innerHeight) throw new Error('.plan-sync-section details not inside viewport: ' + JSON.stringify({ prTop: pr.top, prBottom: pr.bottom, drTop: dr.top, drBottom: dr.bottom })); })()"
+  },
+  {
+    "eval": "(async () => { const core = await import('./app/core.js'); document.querySelector('#banner-slot .banner-close')?.click(); const origSetItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('QuotaExceededError', 'QuotaExceededError'); }; try { core.store.saveLocal(); } finally { Storage.prototype.setItem = origSetItem; } await core.store.fallbackToLocal(); core.util.toast('정류지를 지웠습니다', { label: '되돌리기', run: () => {} }); const errs = document.querySelectorAll('#banner-slot .banner.error'); const all = document.querySelectorAll('#banner-slot .banner'); if (errs.length !== 1 || all.length !== 1) throw new Error('expected 1 .banner.error only, got errs=' + errs.length + ' all=' + all.length); })()"
+  },
+  {
+    "wait": 10500
+  },
+  {
+    "eval": "(() => { const errs = document.querySelectorAll('#banner-slot .banner.error'); const all = document.querySelectorAll('#banner-slot .banner'); if (errs.length !== 1 || all.length !== 1) throw new Error('error banner did not persist after 10.5s'); })()"
+  },
+  {
+    "tap": "#banner-slot .banner.error .banner-close"
+  },
+  {
+    "eval": "(() => { const warns = document.querySelectorAll('#banner-slot .banner.warning'); const all = document.querySelectorAll('#banner-slot .banner'); if (warns.length !== 1 || all.length !== 1) throw new Error('expected queued warning banner, got all=' + all.length); })()"
+  },
+  {
+    "tap": "#banner-slot .banner.warning .banner-close"
+  },
+  {
+    "eval": "(() => { const toasts = document.querySelectorAll('#banner-slot .banner.toast'); const all = document.querySelectorAll('#banner-slot .banner'); if (toasts.length !== 1 || all.length !== 1) throw new Error('expected queued toast banner, got all=' + all.length); if (!toasts[0].querySelector('.banner-action')) throw new Error('expected .banner-action in undo toast'); })()"
+  },
+  {
+    "tap": "#banner-slot .banner.toast .banner-close"
+  },
+  {
+    "eval": "(() => { const all = document.querySelectorAll('#banner-slot .banner'); if (all.length !== 0) throw new Error('expected empty #banner-slot, got ' + all.length); })()"
+  },
+  {
+    "eval": "(async () => { const core = await import('./app/core.js'); const origFetch = window.fetch.bind(window); window.fetch = async (url, opts) => { if (String(url).includes('data/rates.json')) return new Response('', { status: 404, statusText: 'Not Found' }); return origFetch(url, opts); }; try { await core.data.load(); } finally { window.fetch = origFetch; } const errEl = document.querySelector('#banner-slot .banner.error'); if (!errEl || !errEl.textContent.includes('데이터 파일')) throw new Error('expected .banner.error with 데이터 파일, got: ' + errEl?.textContent); errEl.querySelector('.banner-close')?.click(); if (document.querySelectorAll('#banner-slot .banner').length !== 0) throw new Error('expected empty #banner-slot after dismissing load error'); })()"
+  }
+]

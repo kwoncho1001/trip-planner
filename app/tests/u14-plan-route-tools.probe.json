@@ -1,0 +1,86 @@
+[
+  {
+    "eval": "(() => { const plan = { version: 1, startDate: '2026-12-13', budget: { dailyMiscKRW: 5000, mealsPerDay: 3 }, stops: [] }; const picks = { 'city:홍콩': { v: 'like', t: 1 }, 'city:광저우': { v: 'like', t: 1 }, 'city:나트랑': { v: 'like', t: 1 } }; localStorage.setItem('trip-plan', JSON.stringify(plan)); localStorage.setItem('trip-picks', JSON.stringify(picks)); return { seeded: 'empty-with-likes' }; })()"
+  },
+  {
+    "reload": true
+  },
+  {
+    "wait": 600
+  },
+  {
+    "tap": "#mobile-tabs button[data-pane=\"plan\"]"
+  },
+  {
+    "eval": "(async () => { const assert = (c, m) => { if (!c) throw new Error(m); }; const deadline = Date.now() + 2500; while ((document.querySelector('#boot-loading') || !document.querySelector('.plan-empty-guide')) && Date.now() < deadline) await new Promise(r => setTimeout(r, 50)); const steps = document.querySelectorAll('#pane-plan .plan-empty-step'); assert(steps.length === 3, 'expected 3 .plan-empty-step, got ' + steps.length); const frameBtn = document.querySelector('#pane-plan .btn-plan-frame'); assert(frameBtn, 'missing .btn-plan-frame'); const fr = frameBtn.getBoundingClientRect(); assert(fr.height >= 44, '.btn-plan-frame height < 44: ' + fr.height); const likedWrap = document.querySelector('#pane-plan .plan-liked-cities[data-liked-cities]'); assert(likedWrap, 'missing .plan-liked-cities[data-liked-cities]'); const quickBtns = Array.from(likedWrap.querySelectorAll('.btn-liked-quick-add')); assert(quickBtns.length === 3, 'expected 3 .btn-liked-quick-add, got ' + quickBtns.length); for (const b of quickBtns) { const r = b.getBoundingClientRect(); assert(r.height >= 44 && r.width >= 44, '.btn-liked-quick-add < 44: ' + r.width + 'x' + r.height); } const dateInput = document.querySelector('#pane-plan .plan-date-input'); assert(dateInput, 'missing .plan-date-input'); assert(dateInput.type === 'date', '.plan-date-input type: ' + dateInput.type); assert(parseFloat(getComputedStyle(dateInput).fontSize) >= 16, '.plan-date-input fontSize < 16'); return { ok: 'empty-guide' }; })()"
+  },
+  {
+    "tap": ".btn-liked-quick-add[data-city-id=\"city:나트랑\"]"
+  },
+  {
+    "wait": 200
+  },
+  {
+    "eval": "(() => { const assert = (c, m) => { if (!c) throw new Error(m); }; const plan = JSON.parse(localStorage.getItem('trip-plan') || '{}'); assert(Array.isArray(plan.stops) && plan.stops.length === 1, 'expected 1 stop, got ' + (plan.stops?.length ?? 0)); const nt = plan.stops[0]; assert(nt.cityId === 'city:나트랑', 'expected city:나트랑, got ' + nt.cityId); assert(nt.nights === 6, 'expected Nha Trang nights === 6, got ' + nt.nights); assert(nt.excludeBudget === true, 'expected excludeBudget === true, got ' + nt.excludeBudget); return { ok: 'quick-add-nhatrang' }; })()"
+  },
+  {
+    "eval": "(() => { const plan = { version: 1, startDate: '2026-12-13', budget: { dailyMiscKRW: 5000, mealsPerDay: 3 }, stops: [] }; localStorage.setItem('trip-plan', JSON.stringify(plan)); return { reset: true }; })()"
+  },
+  {
+    "reload": true
+  },
+  {
+    "wait": 600
+  },
+  {
+    "tap": "#mobile-tabs button[data-pane=\"plan\"]"
+  },
+  {
+    "tap": ".btn-plan-frame"
+  },
+  {
+    "eval": "(async () => { const assert = (c, m) => { if (!c) throw new Error(m); }; const deadline = Date.now() + 2500; let plan = {}; while (Date.now() < deadline) { plan = JSON.parse(localStorage.getItem('trip-plan') || '{}'); if (plan.stops?.length === 2 && plan.stops[0]?.nights === 5) break; await new Promise(r => setTimeout(r, 50)); } assert(plan.stops?.length === 2, 'expected 2 stops from frame, got ' + (plan.stops?.length ?? 0)); const hk = plan.stops.find(s => s.cityId === 'city:홍콩'); const nt = plan.stops.find(s => s.cityId === 'city:나트랑'); assert(hk && hk.nights === 5, 'expected Hong Kong nights === 5, got ' + hk?.nights); assert(nt && nt.nights === 6, 'expected Nha Trang nights === 6, got ' + nt.nights); return { ok: 'frame-button' }; })()"
+  },
+  {
+    "eval": "(() => { const plan = { version: 1, startDate: '2026-12-13', budget: { dailyMiscKRW: 5000, mealsPerDay: 3 }, stops: [ { key: 'u14-1', cityId: 'city:광저우', nights: 2, note: '', excludeBudget: false, leg: { mode: null, hours: null, cost: null, currency: null, overnight: false } }, { key: 'u14-2', cityId: 'city:구이린', nights: 2, note: '', excludeBudget: false, leg: { mode: null, hours: null, cost: null, currency: null, overnight: false } }, { key: 'u14-3', cityId: 'city:나트랑', nights: 6, note: '', excludeBudget: true, leg: { mode: null, hours: null, cost: null, currency: null, overnight: false } } ] }; localStorage.setItem('trip-plan', JSON.stringify(plan)); return { seeded: 3 }; })()"
+  },
+  {
+    "reload": true
+  },
+  {
+    "wait": 600
+  },
+  {
+    "tap": "#mobile-tabs button[data-pane=\"plan\"]"
+  },
+  {
+    "eval": "(async () => { const assert = (c, m) => { if (!c) throw new Error(m); }; const deadline = Date.now() + 2500; while ((document.querySelector('#boot-loading') || document.querySelectorAll('#pane-plan .leg-summary').length < 2) && Date.now() < deadline) await new Promise(r => setTimeout(r, 50)); const grids = Array.from(document.querySelectorAll('#pane-plan .leg-inputs-grid')); assert(grids.length === 2, 'expected 2 .leg-inputs-grid, got ' + grids.length); for (const g of grids) assert(g.hidden === true, 'expected .leg-inputs-grid hidden === true'); const summaries = Array.from(document.querySelectorAll('#pane-plan .leg-summary')); assert(summaries.length === 2, 'expected 2 .leg-summary, got ' + summaries.length); for (const s of summaries) { const r = s.getBoundingClientRect(); assert(r.height >= 44 && r.height <= 52, '.leg-summary height out of range [44,52]: ' + r.height); } return { ok: 'collapsed-legs' }; })()"
+  },
+  {
+    "eval": "(() => { const assert = (c, m) => { if (!c) throw new Error(m); }; const legs = document.querySelectorAll('#pane-plan .plan-leg-editor'); assert(legs.length === 2, 'expected 2 .plan-leg-editor'); const fillBtn = legs[0].querySelector('.btn-leg-fill'); assert(fillBtn, 'missing .btn-leg-fill on leg 0'); assert(fillBtn.textContent.includes('164 CNY'), 'expected 164 CNY in .btn-leg-fill, got ' + fillBtn.textContent); const farNote = legs[1].querySelector('.leg-far-note'); assert(farNote, 'missing .leg-far-note on leg 1'); assert(farNote.textContent.includes('직행 미확인'), 'expected 직행 미확인 in .leg-far-note, got ' + farNote.textContent); return { ok: 'fare-fill-and-far-note' }; })()"
+  },
+  {
+    "eval": "(() => { const assert = (c, m) => { if (!c) throw new Error(m); }; const notes = Array.from(document.querySelectorAll('#pane-plan .stop-note-row .stop-note-input')); assert(notes.length === 3, 'expected 3 .stop-note-input inside .stop-note-row, got ' + notes.length); for (const n of notes) { const r = n.getBoundingClientRect(); assert(r.width >= 280, '.stop-note-input width < 280: ' + r.width); } assert(document.documentElement.scrollWidth <= 375, 'horizontal overflow: scrollWidth=' + document.documentElement.scrollWidth); return { ok: 'full-width-notes-no-overflow' }; })()"
+  },
+  {
+    "tap": ".plan-leg-editor .btn-leg-fill"
+  },
+  {
+    "wait": 200
+  },
+  {
+    "eval": "(() => { const assert = (c, m) => { if (!c) throw new Error(m); }; const plan = JSON.parse(localStorage.getItem('trip-plan') || '{}'); const leg0 = plan.stops?.[0]?.leg; assert(leg0, 'missing leg 0'); assert(leg0.mode === 'train', 'expected mode train, got ' + leg0.mode); assert(leg0.hours === 2.5, 'expected hours 2.5, got ' + leg0.hours); assert(leg0.cost === 164, 'expected cost 164, got ' + leg0.cost); assert(leg0.currency === 'CNY', 'expected currency CNY, got ' + leg0.currency); const sumText = document.querySelector('#pane-plan .leg-summary')?.textContent || ''; assert(sumText.includes('기차') && sumText.includes('2시간 30분'), 'unexpected .leg-summary after fill: ' + sumText); return { ok: 'fare-filled' }; })()"
+  },
+  {
+    "tap": ".plan-leg-editor .leg-summary"
+  },
+  {
+    "eval": "(() => { const assert = (c, m) => { if (!c) throw new Error(m); }; const grids = document.querySelectorAll('#pane-plan .leg-inputs-grid'); assert(grids[0] && grids[0].hidden === false, 'expected first .leg-inputs-grid.hidden === false'); const hoursInp = document.querySelector('#pane-plan .leg-hours-input'); assert(hoursInp && hoursInp.placeholder === '시간', 'expected .leg-hours-input placeholder 시간, got ' + hoursInp?.placeholder); const overnightLbl = document.querySelector('#pane-plan .leg-overnight-label'); assert(overnightLbl && overnightLbl.textContent.includes('다음 날 도착'), 'expected 다음 날 도착 in .leg-overnight-label, got ' + overnightLbl?.textContent); return { ok: 'leg-expanded' }; })()"
+  },
+  {
+    "eval": "(async () => { const assert = (c, m) => { if (!c) throw new Error(m); }; const arrivesBefore = document.querySelectorAll('#pane-plan .stop-arrive'); assert(arrivesBefore[1]?.textContent === '12/15', 'expected stop 1 arrive 12/15 before sleeper, got ' + arrivesBefore[1]?.textContent); const sel = document.querySelectorAll('#pane-plan .leg-mode-select')[0]; assert(sel, 'missing .leg-mode-select'); sel.value = 'sleeper'; sel.dispatchEvent(new Event('change', { bubbles: true })); const deadline = Date.now() + 1500; let plan = {}; while (Date.now() < deadline) { plan = JSON.parse(localStorage.getItem('trip-plan') || '{}'); if (plan.stops?.[0]?.leg?.overnight === true) break; await new Promise(r => setTimeout(r, 50)); } assert(plan.stops?.[0]?.leg?.overnight === true, 'expected leg 0 overnight === true'); const arrivesAfter = document.querySelectorAll('#pane-plan .stop-arrive'); assert(arrivesAfter[1]?.textContent === '12/16', 'expected stop 1 arrive 12/16 after sleeper, got ' + arrivesAfter[1]?.textContent); return { ok: 'auto-overnight-date-shift' }; })()"
+  },
+  {
+    "eval": "(() => { const assert = (c, m) => { if (!c) throw new Error(m); }; const grids = document.querySelectorAll('#pane-plan .leg-inputs-grid'); assert(grids[0] && grids[0].hidden === false, 'expected first .leg-inputs-grid.hidden === false after sleeper change'); const sumText = document.querySelectorAll('#pane-plan .leg-summary')[0]?.textContent || ''; assert(sumText.includes('침대열차') && sumText.includes('야간(+1일)'), 'expected 침대열차 and 야간(+1일) in .leg-summary, got ' + sumText); return { ok: 'sleeper-summary-kept-open' }; })()"
+  }
+]

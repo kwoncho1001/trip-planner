@@ -1,6 +1,5 @@
 /**
  * Asia trip planner v4 - Map pane
- * docs/plans/completed/2026-11-01_ui-i1-map.md
  */
 
 const PALETTE = ["#f6d8a8", "#cfe6b8", "#f3c4c4", "#c9d9f0", "#e6d3ef", "#f7efb0"];
@@ -156,11 +155,17 @@ async function fetchVectorTile(slug) {
   }
 }
 
+let showsChina = false;
 let adminIndexPromise = null;
 function loadAdminIndex() {
   if (!adminIndexPromise) {
     adminIndexPromise = fetch("geo/admin/index.json")
       .then((r) => (r.ok ? r.json() : null))
+      .then((idx) => {
+        // China is a separate trip (trips/2027-china): draw it only when its cities are loaded
+        if (idx?.files && !showsChina) for (const cc of ["CHN", "HKG", "MAC"]) delete idx.files[cc];
+        return idx;
+      })
       .catch(() => null);
   }
   return adminIndexPromise;
@@ -368,6 +373,7 @@ export function init(ctx) {
   if (!ctx || !ctx.el) return {};
 
   ctx.el.innerHTML = "";
+  showsChina = (ctx.data?.cities || []).some((c) => c.country === "중국");
 
   const map = L.map(ctx.el, {
     attributionControl: false,
@@ -450,6 +456,7 @@ export function init(ctx) {
       const isSat = currentBasemap === "satellite";
       basemapBtn.classList.toggle("is-active", isSat);
       basemapBtn.classList.toggle("active", isSat);
+      basemapBtn.setAttribute("aria-pressed", isSat ? "true" : "false");
     }
     if (currentBasemap === "satellite") {
       if (map.hasLayer(voyagerLayer)) map.removeLayer(voyagerLayer);
@@ -622,7 +629,7 @@ export function init(ctx) {
     const visibleSlugs = [];
     for (const slug of Object.keys(vbaseIndex)) {
       const entry = vbaseIndex[slug];
-      if (!entry || !entry.bbox) continue;
+      if (!entry || !entry.bbox || !ctx.data?.cityById?.(`city:${entry.city}`)) continue;
       const cityBounds = L.latLngBounds(
         [entry.bbox[0], entry.bbox[1]],
         [entry.bbox[2], entry.bbox[3]]
@@ -846,6 +853,36 @@ export function init(ctx) {
   const stationLayerGroup = L.layerGroup().addTo(map);
   const busTerminalLayerGroup = L.layerGroup().addTo(map);
 
+  function getPopupOptions(className, offset, minW = 220) {
+    const mapW = map.getSize().x || ctx.el.clientWidth || window.innerWidth || 360;
+    const maxWidth = Math.max(200, Math.min(300, mapW - 48));
+    return {
+      className,
+      offset,
+      maxWidth,
+      minWidth: Math.min(minW, maxWidth),
+      autoPan: true,
+      autoPanPaddingTopLeft: L.point(12, 72),
+      autoPanPaddingBottomRight: L.point(12, 68)
+    };
+  }
+
+  function openTransitPopup(latLng, contentEl, offset) {
+    if (!latLng || !contentEl) return;
+    L.popup(getPopupOptions("map-transit-popup", offset))
+      .setLatLng(latLng)
+      .setContent(contentEl)
+      .openOn(map);
+  }
+
+  function openSpotPopup(spot) {
+    if (!spot || typeof spot.lat !== "number" || typeof spot.lng !== "number") return;
+    L.popup(getPopupOptions("map-spot-popup", [0, -10]))
+      .setLatLng([spot.lat, spot.lng])
+      .setContent(createSpotPopupEl(spot))
+      .openOn(map);
+  }
+
   function createStationPopupEl(st) {
     const div = document.createElement("div");
     div.className = "transit-popup station-popup";
@@ -933,9 +970,9 @@ export function init(ctx) {
             icon,
             pane: "stationPane"
           });
-          marker.bindPopup(() => createStationPopupEl(st), {
-            className: "map-transit-popup",
-            offset: [0, -13]
+          marker.on("click", (e) => {
+            L.DomEvent.stopPropagation(e);
+            openTransitPopup(latLng, createStationPopupEl(st), [0, -13]);
           });
           stationLayerGroup.addLayer(marker);
         }
@@ -1013,9 +1050,9 @@ export function init(ctx) {
             icon,
             pane: "busTerminalPane"
           });
-          marker.bindPopup(() => createBusTerminalPopupEl(t), {
-            className: "map-transit-popup",
-            offset: [0, -11]
+          marker.on("click", (e) => {
+            L.DomEvent.stopPropagation(e);
+            openTransitPopup(latLng, createBusTerminalPopupEl(t), [0, -11]);
           });
           busTerminalLayerGroup.addLayer(marker);
         }
@@ -1231,6 +1268,7 @@ export function init(ctx) {
       }
 
       for (const [cc, name] of Object.entries(COUNTRY_NAMES_KO)) {
+        if (!adminIndex.files[cc]) continue;
         let center = COUNTRY_CENTERS[cc];
         let touches = false;
         if (center && padded.contains(center)) {
@@ -1395,16 +1433,17 @@ export function init(ctx) {
       let allowed = false;
       if (tier === 1 || cityPick === "like") {
         allowed = true;
-      } else if (tier === 2 && z >= 7) {
+      } else if (tier === 2 && z >= 5) {
         allowed = true;
-      } else if (tier === 3 && (z >= 9 || (isSingapore && z >= 3))) {
+      } else if (tier === 3 && (z >= 7 || (isSingapore && z >= 3))) {
         allowed = true;
       }
       if (!allowed) continue;
 
       if (padded.contains([c.lat, c.lng])) {
-        // Liked cities show at every zoom and win label overlaps
-        const priority = cityPick === "like" ? 0.5 : (isSingapore && z <= 8 ? 2.5 : (tier === 1 ? 3 : (tier === 2 ? 5 : 7)));
+        // Liked cities show at every zoom and win label overlaps.
+        // Trip cities win over province (2) and district (4) names; most Laos and Cambodia stops are tier 3
+        const priority = cityPick === "like" ? 0.5 : (isSingapore && z <= 8 ? 2.5 : (tier === 1 ? 1.5 : (tier === 2 ? 1.8 : 3)));
         candidates.push({
           type: "city",
           pick: cityPick,
@@ -1638,17 +1677,10 @@ export function init(ctx) {
     return div;
   }
 
-  let activeCityPopup = null;
   function openCityPopup(c) {
     if (!c || typeof c.lat !== "number" || typeof c.lng !== "number") return;
     const content = createCityPopupEl(c);
-    if (!activeCityPopup) {
-      activeCityPopup = L.popup({
-        className: "map-city-popup",
-        offset: [0, -10]
-      });
-    }
-    activeCityPopup
+    L.popup(getPopupOptions("map-city-popup", [0, -10], 240))
       .setLatLng([c.lat, c.lng])
       .setContent(content)
       .openOn(map);
@@ -1662,30 +1694,21 @@ export function init(ctx) {
     const firstPhoto = Array.isArray(spot.photos) && spot.photos.length > 0 ? spot.photos[0] : null;
     if (firstPhoto) {
       const photosDiv = document.createElement("div");
-      photosDiv.className = "spot-photos-row";
-      photosDiv.style.marginBottom = "8px";
-      photosDiv.style.width = "240px";
+      photosDiv.className = "spot-popup-photo-wrap";
       const style = ctx.util ? ctx.util.photoStyle(firstPhoto, 1) : { src: firstPhoto };
       let photoEl;
       if (style.backgroundImage) {
         photoEl = document.createElement("div");
-        photoEl.className = "spot-photo-thumb single-photo";
+        photoEl.className = "spot-popup-photo";
         photoEl.style.backgroundImage = style.backgroundImage;
         photoEl.style.backgroundSize = style.backgroundSize || "cover";
         photoEl.style.backgroundPosition = style.backgroundPosition || "center";
         photoEl.style.backgroundRepeat = "no-repeat";
-        photoEl.style.width = "100%";
-        photoEl.style.height = "140px";
-        photoEl.style.borderRadius = "6px";
       } else {
         photoEl = document.createElement("img");
-        photoEl.className = "spot-photo-thumb single-photo";
+        photoEl.className = "spot-popup-photo";
         photoEl.alt = spot.name || spot.spot || "장소 사진";
         photoEl.src = style.src || firstPhoto;
-        photoEl.style.width = "100%";
-        photoEl.style.height = "140px";
-        photoEl.style.objectFit = "cover";
-        photoEl.style.borderRadius = "6px";
       }
       photosDiv.appendChild(photoEl);
       div.appendChild(photosDiv);
@@ -1779,8 +1802,16 @@ export function init(ctx) {
     btnPass.textContent = "패스";
     btnPass.addEventListener("click", () => {
       if (ctx.store) {
-        const p = ctx.store.getPick(spot.id);
-        ctx.store.setPick(spot.id, p === "pass" ? "none" : "pass");
+        const prev = ctx.store.getPick(spot.id);
+        const next = prev === "pass" ? "none" : "pass";
+        ctx.store.setPick(spot.id, next);
+        if (next === "pass") {
+          const name = spot.name || spot.spot || "장소";
+          ctx.util?.toast?.(`"${name}" 패스함`, {
+            label: "되돌리기",
+            run: () => ctx.store.setPick(spot.id, prev)
+          });
+        }
       }
       map.closePopup();
     });
@@ -1792,26 +1823,8 @@ export function init(ctx) {
     btnDetail.setAttribute("data-action", "detail");
     btnDetail.textContent = "자세히";
     btnDetail.addEventListener("click", () => {
-      const cityId = spot.cityId || (spot.city ? `city:${spot.city}` : null);
-      if (ctx.bus && typeof ctx.bus.emit === "function") {
-        ctx.bus.emit("pane:show", { pane: "browse" });
-      }
-      const browseTab = document.querySelector('#mobile-tabs button[data-pane="browse"]');
-      if (browseTab) {
-        browseTab.click();
-      }
-      if (cityId && ctx.bus && typeof ctx.bus.emit === "function") {
-        ctx.bus.emit("city:focus", { cityId, source: "map" });
-      }
-      setTimeout(() => {
-        const card = document.querySelector(`.spot-card[data-spot-id="${spot.id}"], [data-spot-id="${spot.id}"]`);
-        if (card) {
-          card.scrollIntoView({ behavior: "smooth", block: "center" });
-          card.classList.add("is-flashing");
-          setTimeout(() => card.classList.remove("is-flashing"), 1200);
-        }
-      }, 300);
       map.closePopup();
+      ctx.bus?.emit?.("spot:focus", { spotId: spot.id, source: "popup" });
     });
     actions.appendChild(btnDetail);
 
@@ -1838,16 +1851,12 @@ export function init(ctx) {
     const spotMarker = L.marker([spot.lat, spot.lng], { icon: spotIcon });
     spotMarker._spot = spot;
 
-    spotMarker.bindPopup(() => createSpotPopupEl(spot), {
-      className: "map-spot-popup",
-      offset: [0, -10]
-    });
-
-    spotMarker.on("click", () => {
+    spotMarker.on("click", (e) => {
+      L.DomEvent.stopPropagation(e);
       if (ctx.bus && typeof ctx.bus.emit === "function") {
         ctx.bus.emit("spot:focus", { spotId: spot.id, source: "map" });
       }
-      spotMarker.openPopup();
+      openSpotPopup(spot);
     });
 
     return spotMarker;
@@ -1925,6 +1934,27 @@ export function init(ctx) {
     }
   }
 
+  let pendingFocus = null;
+  function isMapHidden() {
+    return ctx.el.offsetWidth === 0 || map.getSize().x <= 0 || map.getSize().y <= 0;
+  }
+
+  function focusCityOnMap(cityId) {
+    const c = ctx.data.cityById ? ctx.data.cityById(cityId) : null;
+    if (!c || typeof c.lat !== "number" || typeof c.lng !== "number") return;
+    map.setView([c.lat, c.lng], 10, { animate: false });
+    showCitySpots(c);
+    openCityPopup(c);
+  }
+
+  function focusSpotOnMap(spotId) {
+    const spot = (ctx.data.spots || []).find((s) => s.id === spotId);
+    if (!spot || typeof spot.lat !== "number" || typeof spot.lng !== "number") return;
+    map.setView([spot.lat, spot.lng], Math.max(map.getZoom(), 13), { animate: false });
+    updateSpotMarkers();
+    openSpotPopup(spot);
+  }
+
   // Bus listeners
   if (ctx.bus && typeof ctx.bus.on === "function") {
     ctx.bus.on("pick:changed", ({ id, v }) => {
@@ -1959,8 +1989,14 @@ export function init(ctx) {
         if (spotPopup) {
           const btnLike = spotPopup.querySelector(".btn-spot-like");
           const btnPass = spotPopup.querySelector(".btn-spot-pass");
-          if (btnLike) btnLike.classList.toggle("is-active", v === "like");
-          if (btnPass) btnPass.classList.toggle("is-active", v === "pass");
+          if (btnLike) {
+            btnLike.classList.toggle("is-active", v === "like");
+            btnLike.classList.toggle("active", v === "like");
+          }
+          if (btnPass) {
+            btnPass.classList.toggle("is-active", v === "pass");
+            btnPass.classList.toggle("active", v === "pass");
+          }
         }
       }
       const layer = cityAreaLayers.get(id);
@@ -1977,52 +2013,21 @@ export function init(ctx) {
     });
 
     ctx.bus.on("city:focus", ({ cityId, source }) => {
-      if (source === "map") return;
-      const c = ctx.data.cityById ? ctx.data.cityById(cityId) : null;
-      if (!c || typeof c.lat !== "number" || typeof c.lng !== "number") return;
-
-      if (typeof map.flyTo === "function") {
-        map.flyTo([c.lat, c.lng], 10, { duration: 0.5 });
+      if (source === "map" || source === "popup") return;
+      if (isMapHidden()) {
+        pendingFocus = { type: "city", id: cityId };
+        return;
       }
-      map.setView([c.lat, c.lng], 10);
-      showCitySpots(c);
-      openCityPopup(c);
+      focusCityOnMap(cityId);
     });
 
     ctx.bus.on("spot:focus", ({ spotId, source }) => {
-      let sm = spotMarkers.get(spotId);
-      if (!sm) {
-        const spot = (ctx.data.spots || []).find((s) => s.id === spotId);
-        if (spot && spot.cityId) {
-          const city = ctx.data.cityById ? ctx.data.cityById(spot.cityId) : null;
-          if (city) {
-            if (map.getZoom() < 11 && currentLens !== "장소") {
-              map.setView([spot.lat || city.lat, spot.lng || city.lng], 11);
-            }
-            showCitySpots(city);
-            sm = spotMarkers.get(spotId);
-          }
-        }
+      if (source === "map" || source === "popup") return;
+      if (isMapHidden()) {
+        pendingFocus = { type: "spot", id: spotId };
+        return;
       }
-      if (source === "card") {
-        // From a spot card name: go to the place even before its marker exists, then open it once the view loads spots
-        const spot = (ctx.data.spots || []).find((x) => x.id === spotId);
-        if (spot && typeof spot.lat === "number") {
-          // Markers are rebuilt after the move, so open the popup on the new marker
-          map.once("moveend", () => setTimeout(() => spotMarkers.get(spotId)?.openPopup(), 450));
-          map.setView([spot.lat, spot.lng], Math.max(map.getZoom(), 13), { animate: true });
-          setTimeout(() => { const mk = spotMarkers.get(spotId); if (mk && !mk.isPopupOpen()) mk.openPopup(); }, 1300);
-          return;
-        }
-      }
-      if (sm) {
-        if (source === "card") {
-          map.setView(sm.getLatLng(), Math.max(map.getZoom(), 13), { animate: true });
-        } else if (source !== "map") {
-          map.panTo(sm.getLatLng());
-        }
-        sm.openPopup();
-      }
+      focusSpotOnMap(spotId);
     });
   }
 
@@ -2056,27 +2061,14 @@ export function init(ctx) {
     const div = L.DomUtil.create("div", "map-lens-control");
     div.id = "map-lens";
 
-    // Satellite sits on the map only, left of 나라/지역/장소 (user, 2026-11-05)
-    if (webMode) {
-      basemapBtn = document.createElement("button");
-      basemapBtn.type = "button";
-      basemapBtn.className = `chip-lens chip-basemap ${currentBasemap === "satellite" ? "is-active active" : ""}`;
-      basemapBtn.setAttribute("data-basemap", "satellite");
-      basemapBtn.textContent = "위성";
-      basemapBtn.addEventListener("click", () => {
-        setBasemap(currentBasemap === "satellite" ? "voyager" : "satellite");
-      });
-      div.appendChild(basemapBtn);
-      const sep = document.createElement("span");
-      sep.className = "map-lens-sep";
-      div.appendChild(sep);
-    }
-
     for (const opt of LENS_OPTIONS) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `chip-lens ${opt.label === currentLens ? "is-active" : ""}`;
+      const isActive = opt.label === currentLens;
+      btn.className = `chip-lens ${isActive ? "is-active" : ""}`;
       btn.setAttribute("data-lens", opt.label);
+      btn.setAttribute("aria-label", `${opt.label} 단위로 보기`);
+      btn.setAttribute("aria-pressed", isActive ? "true" : "false");
       btn.textContent = opt.label;
       btn.addEventListener("click", () => {
         setLens(opt.label);
@@ -2091,12 +2083,39 @@ export function init(ctx) {
   };
   lensControl.addTo(map);
 
+  if (webMode) {
+    const basemapControl = L.control({ position: "bottomleft" });
+    basemapControl.onAdd = function () {
+      const div = L.DomUtil.create("div", "map-basemap-control");
+      div.id = "map-basemap";
+
+      basemapBtn = document.createElement("button");
+      basemapBtn.type = "button";
+      const isSat = currentBasemap === "satellite";
+      basemapBtn.className = `chip-lens chip-basemap ${isSat ? "is-active active" : ""}`;
+      basemapBtn.setAttribute("data-basemap", "satellite");
+      basemapBtn.setAttribute("aria-label", "위성 사진으로 바꾸기");
+      basemapBtn.setAttribute("aria-pressed", isSat ? "true" : "false");
+      basemapBtn.textContent = "위성";
+      basemapBtn.addEventListener("click", () => {
+        setBasemap(currentBasemap === "satellite" ? "voyager" : "satellite");
+      });
+      div.appendChild(basemapBtn);
+
+      L.DomEvent.disableClickPropagation(div);
+      L.DomEvent.disableScrollPropagation(div);
+      return div;
+    };
+    basemapControl.addTo(map);
+  }
+
 
   function updateLensChipsUI() {
     for (const btn of lensButtons) {
       const isActive = btn.getAttribute("data-lens") === currentLens;
       btn.classList.toggle("is-active", isActive);
       btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-pressed", isActive ? "true" : "false");
     }
   }
 
@@ -2127,7 +2146,7 @@ export function init(ctx) {
     btnRoute.className = "btn-fit-route";
     btnRoute.title = "경로 맞춤";
     btnRoute.setAttribute("aria-label", "경로 맞춤");
-    btnRoute.textContent = "⤢";
+    btnRoute.textContent = "경로 맞춤";
     btnRoute.addEventListener("click", () => {
       const plan = ctx.store && typeof ctx.store.getPlan === "function" ? ctx.store.getPlan() : null;
       fitRoute(plan);
@@ -2163,10 +2182,30 @@ export function init(ctx) {
   }
 
   map.invalidateSize();
-  if (cityBounds.isValid()) {
-    map.fitBounds(cityBounds, { padding: [24, 24], maxZoom: 6 });
-  } else {
-    map.setView([15.0, 105.0], 5);
+  let firstView = true;
+  let fitting = false;
+  const fitAllCities = () => {
+    fitting = true;
+    if (cityBounds.isValid()) {
+      map.fitBounds(cityBounds, { padding: [24, 24], maxZoom: 6 });
+    } else {
+      map.setView([15.0, 105.0], 5);
+    }
+    fitting = false;
+  };
+  fitAllCities();
+  map.on("zoomend dragstart", () => {
+    if (!fitting) firstView = false;
+  });
+
+  // Saved collapsed panels are applied after the first fit and widen the map:
+  // refit while the first view is untouched, otherwise only correct the size
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => {
+      if (!ctx.el.clientWidth || !ctx.el.clientHeight) return;
+      map.invalidateSize();
+      if (firstView) fitAllCities();
+    }).observe(ctx.el);
   }
 
   // Handle pane show and resize (Edge Cases §4)
@@ -2174,6 +2213,15 @@ export function init(ctx) {
     ctx.bus.on("pane:show", ({ pane }) => {
       if (pane === "map") {
         map.invalidateSize();
+        if (pendingFocus && !isMapHidden()) {
+          const next = pendingFocus;
+          pendingFocus = null;
+          if (next.type === "city") {
+            focusCityOnMap(next.id);
+          } else if (next.type === "spot") {
+            focusSpotOnMap(next.id);
+          }
+        }
         updateAdminLayers();
         updateSpotMarkers();
       }

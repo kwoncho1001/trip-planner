@@ -1,6 +1,5 @@
 /**
  * Browse pane and header search
- * docs/plans/completed/2026-11-01_ui-i2-browse.md
  */
 
 // Polyfill leading combinators in querySelectorAll for older browser engines
@@ -140,6 +139,332 @@ function setPhoto(img, ref) {
   });
 }
 
+function formatHours(h) {
+  if (typeof h !== "number" || !Number.isFinite(h) || h < 0) return "";
+  const totalMin = Math.round(h * 60);
+  const hrs = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  if (hrs === 0) return `${mins}분`;
+  if (mins === 0) return `${hrs}시간`;
+  return `${hrs}시간 ${mins}분`;
+}
+
+function inRoute(store, cityId) {
+  return Boolean(cityId && (store.getPlan()?.stops || []).some((s) => s && s.cityId === cityId));
+}
+
+function esc(t) {
+  return String(t ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+}
+
+function stopNoOf(store, cityId) {
+  if (!cityId) return 0;
+  const idx = (store.getPlan()?.stops || []).findIndex((s) => s && s.cityId === cityId);
+  return idx >= 0 ? idx + 1 : 0;
+}
+
+function stripUnverifiedTag(text) {
+  return String(text ?? "").replace(/\s*\(미확인\)/g, "").trim();
+}
+
+function isMissingFact(text) {
+  const s = String(text ?? "").trim();
+  return !s || /^(?:-|미확인|비용 미확인|비용 정보 없음|정보 없음)$/.test(s);
+}
+
+function wrapUnverified(html, kind) {
+  if (isMissingFact(html)) return html;
+  const s = String(html);
+  const body =
+    kind === "numeric" && /\d/.test(s)
+      ? (/^약/.test(s) ? s : `약 ${s}`)
+      : (/^\?/.test(s) ? s : `? ${s}`);
+  return `<span class="fact-unverified">${body}</span>`;
+}
+
+const SEARCH_CITY_ALIASES = {
+  "호치민": "호찌민",
+  "사이공": "호찌민",
+  "냐짱": "나트랑",
+  "페낭": "조지타운",
+  "시엠립": "씨엠립",
+  "시엠레아프": "씨엠립",
+  "푸켓": "푸껫",
+  "계림": "구이린",
+  "성도": "청두",
+  "중경": "충칭",
+  "심천": "선전",
+};
+
+const HANGUL_CHO = [
+  "ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ",
+  "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
+];
+const HANGUL_JUNG = [
+  "ㅏ", "ㅐ", "ㅑ", "ㅒ", "ㅓ", "ㅔ", "ㅕ", "ㅖ", "ㅗ", "ㅘ",
+  "ㅙ", "ㅚ", "ㅛ", "ㅜ", "ㅝ", "ㅞ", "ㅟ", "ㅠ", "ㅡ", "ㅢ", "ㅣ",
+];
+const HANGUL_JONG = [
+  "", "ㄱ", "ㄲ", "ㄳ", "ㄴ", "ㄵ", "ㄶ", "ㄷ", "ㄹ", "ㄺ",
+  "ㄻ", "ㄼ", "ㄽ", "ㄾ", "ㄿ", "ㅀ", "ㅁ", "ㅂ", "ㅄ", "ㅅ",
+  "ㅆ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
+];
+
+function normalizeSearchText(text) {
+  return String(text ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function toHangulJamo(text) {
+  let out = "";
+  for (const ch of String(text ?? "")) {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      const idx = code - 0xac00;
+      const cho = Math.floor(idx / 588);
+      const jung = Math.floor((idx % 588) / 28);
+      const jong = idx % 28;
+      out += HANGUL_CHO[cho] + HANGUL_JUNG[jung] + HANGUL_JONG[jong];
+    } else if (!/\s/.test(ch)) {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function boundedEditDistance(a, b, maxDist) {
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > maxDist) return maxDist + 1;
+  if (la === 0) return lb <= maxDist ? lb : maxDist + 1;
+  if (lb === 0) return la <= maxDist ? la : maxDist + 1;
+
+  let prev = new Array(lb + 1);
+  let curr = new Array(lb + 1);
+  for (let j = 0; j <= lb; j++) prev[j] = j;
+
+  for (let i = 1; i <= la; i++) {
+    curr[0] = i;
+    let rowMin = curr[0];
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= lb; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      curr[j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev[lb] <= maxDist ? prev[lb] : maxDist + 1;
+}
+
+function cityTierRank(city) {
+  if (city?.kind === "대도시") return 1;
+  if (city?.kind === "중소도시") return 2;
+  return 3;
+}
+
+function scoreCityMatch(city, q, qCompact, qJamo, aliasTarget) {
+  const cityNorm = normalizeSearchText(city?.city);
+  const baseNorm = cityNorm.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const cityCompact = cityNorm.replace(/\s+/g, "");
+  const baseCompact = baseNorm.replace(/\s+/g, "");
+  if (cityNorm === q || baseNorm === q || cityCompact === qCompact || baseCompact === qCompact) {
+    return 1000;
+  }
+
+  const aliasCompact = aliasTarget ? aliasTarget.replace(/\s+/g, "") : "";
+  if (
+    aliasTarget &&
+    (cityNorm === aliasTarget ||
+      baseNorm === aliasTarget ||
+      cityCompact === aliasCompact ||
+      baseCompact === aliasCompact)
+  ) {
+    return 950;
+  }
+
+  const localNorm = normalizeSearchText(city?.local);
+  const localCompact = localNorm.replace(/\s+/g, "");
+  const localTokens = localNorm
+    ? localNorm
+        .split(/[/,;()·|]+/)
+        .map((t) => t.trim())
+        .filter(Boolean)
+    : [];
+  if (
+    localNorm &&
+    (localNorm === q ||
+      localCompact === qCompact ||
+      localTokens.some((t) => t === q || t.replace(/\s+/g, "") === qCompact))
+  ) {
+    return 900;
+  }
+
+  if (
+    cityNorm.startsWith(q) ||
+    baseNorm.startsWith(q) ||
+    cityCompact.startsWith(qCompact) ||
+    baseCompact.startsWith(qCompact)
+  ) {
+    return 800;
+  }
+
+  if (
+    localNorm &&
+    (localNorm.startsWith(q) ||
+      localCompact.startsWith(qCompact) ||
+      localTokens.some((t) => t.startsWith(q) || t.replace(/\s+/g, "").startsWith(qCompact)))
+  ) {
+    return 750;
+  }
+
+  const baseJamo = toHangulJamo(baseCompact);
+  const cityJamo = toHangulJamo(cityCompact);
+  if (qJamo && ((baseJamo && baseJamo.startsWith(qJamo)) || (cityJamo && cityJamo.startsWith(qJamo)))) {
+    return 700;
+  }
+
+  if (
+    cityNorm.includes(q) ||
+    cityCompact.includes(qCompact) ||
+    (localNorm && (localNorm.includes(q) || localCompact.includes(qCompact)))
+  ) {
+    return 600;
+  }
+
+  if (qCompact.length >= 2 && qJamo.length >= 3) {
+    const maxDist = qJamo.length >= 6 ? 2 : 1;
+    const targetJamo = baseJamo || cityJamo;
+    if (targetJamo) {
+      const dist = boundedEditDistance(qJamo, targetJamo, maxDist);
+      if (dist <= maxDist) return 500 - dist * 40;
+    }
+  }
+
+  const countryNorm = normalizeSearchText(city?.country);
+  const countryCompact = countryNorm.replace(/\s+/g, "");
+  const regionNorm = normalizeSearchText(city?.region);
+  const regionCompact = regionNorm.replace(/\s+/g, "");
+  if (countryNorm && (countryNorm === q || countryCompact === qCompact)) {
+    return 300;
+  }
+  if (
+    (regionNorm && (regionNorm === q || regionCompact === qCompact)) ||
+    (countryNorm && (countryNorm.startsWith(q) || countryCompact.startsWith(qCompact)))
+  ) {
+    return 260;
+  }
+  if (
+    (countryNorm && (countryNorm.includes(q) || countryCompact.includes(qCompact))) ||
+    (regionNorm && (regionNorm.includes(q) || regionCompact.includes(qCompact)))
+  ) {
+    return 220;
+  }
+
+  const known = normalizeSearchText(
+    Array.isArray(city?.known_for) ? city.known_for.join(" ") : city?.known_for
+  );
+  if (known && (known.includes(q) || known.replace(/\s+/g, "").includes(qCompact))) {
+    return 100;
+  }
+
+  return 0;
+}
+
+function scoreSpotMatch(spot, q, qCompact, qJamo, aliasTarget) {
+  const nameNorm = normalizeSearchText(spot?.name);
+  const nameCompact = nameNorm.replace(/\s+/g, "");
+  if (nameNorm === q || nameCompact === qCompact) {
+    return 1000;
+  }
+
+  const localNorm = normalizeSearchText(spot?.local);
+  const localCompact = localNorm.replace(/\s+/g, "");
+  const localTokens = localNorm
+    ? localNorm
+        .split(/[/,;()·|]+/)
+        .map((t) => t.trim())
+        .filter(Boolean)
+    : [];
+  if (
+    nameNorm.startsWith(q) ||
+    nameCompact.startsWith(qCompact) ||
+    (localNorm &&
+      (localNorm.startsWith(q) ||
+        localCompact.startsWith(qCompact) ||
+        localTokens.some((t) => t.startsWith(q) || t.replace(/\s+/g, "").startsWith(qCompact))))
+  ) {
+    return 800;
+  }
+
+  const nameJamo = toHangulJamo(nameCompact);
+  if (qJamo && nameJamo && nameJamo.startsWith(qJamo)) {
+    return 700;
+  }
+
+  if (
+    nameNorm.includes(q) ||
+    nameCompact.includes(qCompact) ||
+    (localNorm && (localNorm.includes(q) || localCompact.includes(qCompact)))
+  ) {
+    return 600;
+  }
+
+  if (qCompact.length >= 2 && qJamo.length >= 3 && nameJamo) {
+    const maxDist = qJamo.length >= 6 ? 2 : 1;
+    const dist = boundedEditDistance(qJamo, nameJamo, maxDist);
+    if (dist <= maxDist) return 450 - dist * 40;
+  }
+
+  const spotCityNorm = normalizeSearchText(spot?.city);
+  const spotCityBase = spotCityNorm.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const spotCityCompact = spotCityNorm.replace(/\s+/g, "");
+  const spotCityBaseCompact = spotCityBase.replace(/\s+/g, "");
+  const aliasCompact = aliasTarget ? aliasTarget.replace(/\s+/g, "") : "";
+  if (
+    spotCityNorm &&
+    (spotCityNorm === q ||
+      spotCityCompact === qCompact ||
+      spotCityBase === q ||
+      spotCityBaseCompact === qCompact ||
+      (aliasTarget &&
+        (spotCityNorm === aliasTarget ||
+          spotCityCompact === aliasCompact ||
+          spotCityBase === aliasTarget ||
+          spotCityBaseCompact === aliasCompact)))
+  ) {
+    return 300;
+  }
+
+  const catNorm = normalizeSearchText(spot?.cat || spot?.category_std);
+  const catCompact = catNorm.replace(/\s+/g, "");
+  if (
+    (spotCityNorm && (spotCityNorm.includes(q) || spotCityCompact.includes(qCompact))) ||
+    (catNorm && (catNorm.includes(q) || catCompact.includes(qCompact)))
+  ) {
+    return 200;
+  }
+
+  const tagsNorm = normalizeSearchText(
+    Array.isArray(spot?.tags) ? spot.tags.join(" ") : spot?.tags
+  );
+  if (tagsNorm && (tagsNorm.includes(q) || tagsNorm.replace(/\s+/g, "").includes(qCompact))) {
+    return 100;
+  }
+
+  return 0;
+}
+
 export function init(ctx) {
   if (!ctx || !ctx.el) return {};
 
@@ -152,7 +477,7 @@ export function init(ctx) {
   let currentFilter = "전체";
   let currentSort = "default";
   let lastPickAction = null; // { id, prevVal }
-  const openGroups = new Set(["중국"]);
+  const openGroups = new Set(["베트남"]);
   const expandedMoreGroups = new Set();
 
   loadCityMedia().then(() => {
@@ -357,66 +682,137 @@ export function init(ctx) {
 
     const searchInput = document.createElement("input");
     searchInput.type = "text";
+    searchInput.inputMode = "search";
     searchInput.className = "search-input";
     searchInput.placeholder = "도시·장소 검색 (모든 나라)";
     searchInput.autocomplete = "off";
+
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "search-clear-btn";
+    clearBtn.textContent = "×";
+    clearBtn.setAttribute("aria-label", "검색어 지우기");
+    clearBtn.hidden = true;
 
     const dropdown = document.createElement("div");
     dropdown.className = "search-dropdown";
     dropdown.hidden = true;
 
     searchWrapper.appendChild(searchInput);
+    searchWrapper.appendChild(clearBtn);
     searchWrapper.appendChild(dropdown);
     searchSlot.appendChild(searchWrapper);
 
     let debounceTimer = null;
     let selectedIndex = -1;
     let currentResults = [];
+    let matchedCities = [];
+    let matchedSpots = [];
+    let currentQuery = "";
+    let displayLimit = 12;
 
-    function renderResults(results) {
-      currentResults = results;
+    function createSearchResultEl(r) {
+      const itemEl = document.createElement("div");
+      itemEl.className = "search-result-item";
+      itemEl.setAttribute("data-result-id", r.id);
+      itemEl.setAttribute("data-result-type", r.type);
+
+      if (r.type === "city") {
+        itemEl.innerHTML = `
+          <div class="result-main">
+            <span class="result-title">${esc(r.item.city)}</span>
+            ${r.item.local ? `<span class="result-local">${esc(r.item.local)}</span>` : ""}
+          </div>
+          <div class="result-meta">
+            <span class="badge">${esc(r.item.country || "")}</span>
+            <span class="badge">${esc(r.item.kind || "")}</span>
+          </div>
+        `;
+      } else {
+        itemEl.innerHTML = `
+          <div class="result-main">
+            <span class="result-title">${esc(r.item.name)}</span>
+            ${r.item.local ? `<span class="result-local">${esc(r.item.local)}</span>` : ""}
+          </div>
+          <div class="result-meta">
+            <span class="badge">${esc(r.item.city || "")}</span>
+            <span class="badge">${esc(r.item.cat || r.item.category_std || "")}</span>
+          </div>
+        `;
+      }
+
+      itemEl.addEventListener("click", () => {
+        selectResult(r);
+      });
+
+      return itemEl;
+    }
+
+    function renderSearchDropdown() {
+      currentResults = [];
       selectedIndex = -1;
       dropdown.innerHTML = "";
-      if (results.length === 0) {
+
+      if (!currentQuery) {
         dropdown.hidden = true;
         return;
       }
 
-      results.forEach((r, idx) => {
-        const itemEl = document.createElement("div");
-        itemEl.className = "search-result-item";
-        itemEl.setAttribute("data-result-id", r.id);
+      const totalMatches = matchedCities.length + matchedSpots.length;
+      if (totalMatches === 0) {
+        dropdown.innerHTML = `<div class="search-empty">"${esc(currentQuery)}" 검색 결과가 없습니다</div>`;
+        dropdown.hidden = false;
+        return;
+      }
 
-        if (r.type === "city") {
-          itemEl.innerHTML = `
-            <div class="result-main">
-              <span class="result-title">${r.item.city}</span>
-              ${r.item.local ? `<span class="result-local">${r.item.local}</span>` : ""}
-            </div>
-            <div class="result-meta">
-              <span class="badge">${r.item.country || ""}</span>
-              <span class="badge">${r.item.kind || ""}</span>
-            </div>
-          `;
-        } else {
-          itemEl.innerHTML = `
-            <div class="result-main">
-              <span class="result-title">${r.item.name}</span>
-              ${r.item.local ? `<span class="result-local">${r.item.local}</span>` : ""}
-            </div>
-            <div class="result-meta">
-              <span class="badge">${r.item.city || ""}</span>
-              <span class="badge">${r.item.cat || r.item.category_std || ""}</span>
-            </div>
-          `;
+      const half = Math.floor(displayLimit / 2);
+      let cityTake = Math.min(matchedCities.length, half);
+      const spotTake = Math.min(matchedSpots.length, displayLimit - cityTake);
+      if (cityTake + spotTake < displayLimit) {
+        cityTake = Math.min(matchedCities.length, displayLimit - spotTake);
+      }
+
+      if (cityTake > 0) {
+        const header = document.createElement("div");
+        header.className = "search-group-header";
+        header.textContent = `도시 (${matchedCities.length})`;
+        dropdown.appendChild(header);
+
+        for (let i = 0; i < cityTake; i++) {
+          const c = matchedCities[i];
+          const r = { type: "city", item: c, id: c.id };
+          currentResults.push(r);
+          dropdown.appendChild(createSearchResultEl(r));
         }
+      }
 
-        itemEl.addEventListener("click", () => {
-          selectResult(r);
+      if (spotTake > 0) {
+        const header = document.createElement("div");
+        header.className = "search-group-header";
+        header.textContent = `장소 (${matchedSpots.length})`;
+        dropdown.appendChild(header);
+
+        for (let i = 0; i < spotTake; i++) {
+          const s = matchedSpots[i];
+          const r = { type: "spot", item: s, id: s.id };
+          currentResults.push(r);
+          dropdown.appendChild(createSearchResultEl(r));
+        }
+      }
+
+      const remaining = totalMatches - cityTake - spotTake;
+      if (remaining > 0) {
+        const moreBtn = document.createElement("button");
+        moreBtn.type = "button";
+        moreBtn.className = "search-more-btn";
+        moreBtn.textContent = `더 보기 (${remaining}건 더)`;
+        moreBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          displayLimit += 24;
+          renderSearchDropdown();
         });
-
-        dropdown.appendChild(itemEl);
-      });
+        dropdown.appendChild(moreBtn);
+      }
 
       dropdown.hidden = false;
     }
@@ -425,10 +821,15 @@ export function init(ctx) {
       dropdown.hidden = true;
       selectedIndex = -1;
       searchInput.value = "";
+      clearBtn.hidden = true;
+      currentResults = [];
+      matchedCities = [];
+      matchedSpots = [];
+      currentQuery = "";
+      displayLimit = 12;
       bus.emit("pane:show", { pane: "browse" });
       if (r.type === "city") {
         bus.emit("city:focus", { cityId: r.id, source: "search" });
-        openCityDetail(r.id);
       } else {
         if (r.item?.cityId) {
           openCityDetail(r.item.cityId);
@@ -438,67 +839,88 @@ export function init(ctx) {
     }
 
     function performSearch(rawQuery) {
-      const q = (rawQuery || "").trim().toLowerCase();
+      const q = normalizeSearchText(rawQuery);
       if (!q) {
-        renderResults([]);
+        matchedCities = [];
+        matchedSpots = [];
+        currentQuery = "";
+        displayLimit = 12;
+        renderSearchDropdown();
         return;
       }
 
-      const matchedCities = (data.cities || []).filter((c) => {
-        const city = (c.city || "").toLowerCase();
-        const local = (c.local || "").toLowerCase();
-        const country = (c.country || "").toLowerCase();
-        const known = Array.isArray(c.known_for)
-          ? c.known_for.join(" ").toLowerCase()
-          : (c.known_for || "").toLowerCase();
-        return city.includes(q) || local.includes(q) || country.includes(q) || known.includes(q);
+      const qCompact = q.replace(/\s+/g, "");
+      const qJamo = toHangulJamo(qCompact);
+      const aliasTarget = normalizeSearchText(SEARCH_CITY_ALIASES[q] || SEARCH_CITY_ALIASES[qCompact] || "");
+
+      const scoredCities = [];
+      for (const c of data.cities || []) {
+        const score = scoreCityMatch(c, q, qCompact, qJamo, aliasTarget);
+        if (score > 0) scoredCities.push({ item: c, score });
+      }
+      scoredCities.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        const tierDiff = cityTierRank(a.item) - cityTierRank(b.item);
+        if (tierDiff !== 0) return tierDiff;
+        const lenDiff = String(a.item.city || "").length - String(b.item.city || "").length;
+        if (lenDiff !== 0) return lenDiff;
+        return String(a.item.city || "").localeCompare(String(b.item.city || ""), "ko");
       });
 
-      const matchedSpots = (data.spots || []).filter((s) => {
-        const name = (s.name || "").toLowerCase();
-        const local = (s.local || "").toLowerCase();
-        const spotCity = (s.city || "").toLowerCase();
-        const cat = (s.cat || s.category_std || "").toLowerCase();
-        const tags = Array.isArray(s.tags)
-          ? s.tags.join(" ").toLowerCase()
-          : (s.tags || "").toLowerCase();
-        return (
-          name.includes(q) ||
-          local.includes(q) ||
-          spotCity.includes(q) ||
-          cat.includes(q) ||
-          tags.includes(q)
-        );
+      const scoredSpots = [];
+      for (const s of data.spots || []) {
+        const score = scoreSpotMatch(s, q, qCompact, qJamo, aliasTarget);
+        if (score > 0) scoredSpots.push({ item: s, score });
+      }
+      scoredSpots.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        const lenDiff = String(a.item.name || "").length - String(b.item.name || "").length;
+        if (lenDiff !== 0) return lenDiff;
+        return String(a.item.name || "").localeCompare(String(b.item.name || ""), "ko");
       });
 
-      const results = [];
-      const cityLimit = matchedSpots.length > 0 ? Math.min(6, matchedCities.length) : Math.min(12, matchedCities.length);
-      for (let i = 0; i < cityLimit; i++) {
-        results.push({ type: "city", item: matchedCities[i], id: matchedCities[i].id });
-      }
-      for (const s of matchedSpots) {
-        if (results.length >= 12) break;
-        results.push({ type: "spot", item: s, id: s.id });
-      }
-      if (results.length < 12 && matchedCities.length > cityLimit) {
-        for (let i = cityLimit; i < matchedCities.length && results.length < 12; i++) {
-          results.push({ type: "city", item: matchedCities[i], id: matchedCities[i].id });
-        }
-      }
-
-      renderResults(results);
+      matchedCities = scoredCities.map((x) => x.item);
+      matchedSpots = scoredSpots.map((x) => x.item);
+      currentQuery = String(rawQuery ?? "").trim();
+      displayLimit = 12;
+      renderSearchDropdown();
     }
 
     searchInput.addEventListener("input", () => {
+      clearBtn.hidden = searchInput.value.length === 0;
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         performSearch(searchInput.value);
       }, 200);
     });
 
+    clearBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      clearTimeout(debounceTimer);
+      searchInput.value = "";
+      clearBtn.hidden = true;
+      dropdown.hidden = true;
+      dropdown.innerHTML = "";
+      selectedIndex = -1;
+      currentResults = [];
+      matchedCities = [];
+      matchedSpots = [];
+      currentQuery = "";
+      displayLimit = 12;
+      searchInput.focus();
+    });
+
     searchInput.addEventListener("keydown", (e) => {
+      if (dropdown.hidden) return;
+
+      if (e.key === "Escape") {
+        dropdown.hidden = true;
+        selectedIndex = -1;
+        return;
+      }
+
       const items = dropdown.querySelectorAll(".search-result-item");
-      if (!items.length || dropdown.hidden) return;
+      if (!items.length) return;
 
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -514,9 +936,6 @@ export function init(ctx) {
         if (currentResults[targetIdx]) {
           selectResult(currentResults[targetIdx]);
         }
-      } else if (e.key === "Escape") {
-        dropdown.hidden = true;
-        selectedIndex = -1;
       }
     });
 
@@ -565,6 +984,21 @@ export function init(ctx) {
 
   let citiesScrollTop = 0;
 
+  function syncDetailHash() {
+    if (typeof location === "undefined" || typeof history === "undefined") return;
+    try {
+      if (currentView === "detail" && activeCityId) {
+        const tab = viewDetail.dataset.tab === "spots" ? "&tab=spots" : "";
+        const nextHash = `#city=${encodeURIComponent(activeCityId)}${tab}`;
+        if (location.hash !== nextHash) {
+          history.replaceState(history.state, "", nextHash);
+        }
+      } else if (location.hash.startsWith("#city=")) {
+        history.replaceState(history.state, "", location.pathname + location.search);
+      }
+    } catch {}
+  }
+
   function switchView(view) {
     if (currentView === "cities" && view !== "cities") {
       citiesScrollTop = viewCities.scrollTop || el.scrollTop || 0;
@@ -574,6 +1008,7 @@ export function init(ctx) {
     viewDetail.hidden = view !== "detail";
     viewLiked.hidden = view !== "liked";
     viewPassed.hidden = view !== "passed";
+    if (view !== "detail") syncDetailHash();
 
     if (view === "cities") {
       if (!cityGroupsContainer.hasChildNodes()) {
@@ -876,7 +1311,7 @@ export function init(ctx) {
             const hStyle = util.photoStyle ? util.photoStyle(heroFirstPhoto, 1) : { src: heroFirstPhoto };
             return hStyle.backgroundImage
               ? `<div class="city-row-thumb" style="background-image: ${hStyle.backgroundImage}; background-size: ${hStyle.backgroundSize}; background-position: ${hStyle.backgroundPosition}; background-repeat: no-repeat;"></div>`
-              : `<img class="city-row-thumb" src="${hStyle.src || ""}" alt="${city.info?.hero?.caption || city.city}" onerror="this.onerror=null;this.src='${placeholderSvg}'">`;
+              : `<img class="city-row-thumb" src="${hStyle.src || ""}" alt="${esc(city.info?.hero?.caption || city.city)}" onerror="this.onerror=null;this.src='${placeholderSvg}'">`;
           })()
         : "";
       const thumbs = heroFirstPhoto ? mediaItems.slice(0, 3) : mediaItems.slice(0, 4);
@@ -889,7 +1324,7 @@ export function init(ctx) {
           if (style.backgroundImage) {
             return `<div class="city-row-thumb" style="background-image: ${style.backgroundImage}; background-size: ${style.backgroundSize}; background-position: ${style.backgroundPosition}; background-repeat: no-repeat;"></div>`;
           }
-          return `<img class="city-row-thumb" src="${style.src || ""}" alt="${item.label || ""}" onerror="this.onerror=null;this.src='${placeholderSvg}'">`;
+          return `<img class="city-row-thumb" src="${style.src || ""}" alt="${esc(item.label || "")}" onerror="this.onerror=null;this.src='${placeholderSvg}'">`;
         })
         .join("");
       if (thumbsHtml) {
@@ -901,18 +1336,20 @@ export function init(ctx) {
       const hStyle = util.photoStyle ? util.photoStyle(heroFirstPhoto, 1) : { src: heroFirstPhoto };
       const heroThumb = hStyle.backgroundImage
         ? `<div class="city-row-thumb" style="background-image: ${hStyle.backgroundImage}; background-size: ${hStyle.backgroundSize}; background-position: ${hStyle.backgroundPosition}; background-repeat: no-repeat;"></div>`
-        : `<img class="city-row-thumb" src="${hStyle.src || ""}" alt="${city.info?.hero?.caption || city.city}" onerror="this.onerror=null;this.src='${placeholderSvg}'">`;
+        : `<img class="city-row-thumb" src="${hStyle.src || ""}" alt="${esc(city.info?.hero?.caption || city.city)}" onerror="this.onerror=null;this.src='${placeholderSvg}'">`;
       mediaHtml = `<div class="city-row-media">${heroThumb}</div>`;
     }
 
+    const stopNo = stopNoOf(store, city.id);
     const desc = city.desc || "";
 
     row.innerHTML = `
       <div class="city-row-main">
         <div class="city-row-header">
-          <span class="city-name">${city.city}</span>
-          ${city.local ? `<span class="city-local">${city.local}</span>` : ""}
-          ${city.kind ? `<span class="badge">${city.kind}</span>` : ""}
+          <span class="city-row-stop-no"${stopNo ? ` aria-label="일정 ${stopNo}번"` : " hidden"}>${stopNo || ""}</span>
+          <span class="city-name">${esc(city.city)}</span>
+          ${city.local ? `<span class="city-local">${esc(city.local)}</span>` : ""}
+          ${city.kind ? `<span class="badge">${esc(city.kind)}</span>` : ""}
           ${(() => {
             const r = city.info?.rail;
             if (!r) return "";
@@ -922,7 +1359,7 @@ export function init(ctx) {
             return "";
           })()}
         </div>
-        <div class="city-row-desc">${desc}</div>
+        <div class="city-row-desc">${esc(desc)}</div>
         ${mediaHtml}
       </div>
       <div class="city-row-actions">
@@ -1184,10 +1621,20 @@ export function init(ctx) {
   }
 
   // --- 4. City Detail View ---
-  function openCityDetail(cityId) {
-    activeCityId = cityId;
+  function openCityDetail(cityId, opts = {}) {
     const city = data.cityById(cityId);
     if (!city) return;
+    const prevView = currentView;
+    const prevCityId = activeCityId;
+    const prevTab = viewDetail.dataset.tab;
+    activeCityId = cityId;
+
+    const targetTab =
+      opts?.tab === "spots" || opts?.tab === "overview"
+        ? opts.tab
+        : prevView === "detail" && prevCityId === cityId && (prevTab === "spots" || prevTab === "overview")
+          ? prevTab
+          : "overview";
 
     if (currentView !== "detail") {
       const back = currentView;
@@ -1201,6 +1648,9 @@ export function init(ctx) {
     viewDetail.classList.add("view-enter");
 
     renderCityDetailView(city);
+    viewDetail.dataset.tab = targetTab;
+    syncDetailTabs();
+    syncDetailHash();
   }
 
   function updateBreadcrumb(city, breadcrumbEl) {
@@ -1260,6 +1710,7 @@ export function init(ctx) {
   function setDetailTab(tab, scrollTop) {
     viewDetail.dataset.tab = tab === "spots" ? "spots" : "overview";
     syncDetailTabs();
+    syncDetailHash();
     if (scrollTop) {
       const bar = viewDetail.querySelector(".detail-breadcrumb");
       if (bar) bar.scrollIntoView({ block: "start" });
@@ -1341,12 +1792,12 @@ export function init(ctx) {
           if (style.backgroundImage) {
             photoHtml = `<div class="city-media-photo" style="background-image: ${style.backgroundImage}; background-size: ${style.backgroundSize}; background-position: ${style.backgroundPosition}; background-repeat: no-repeat;"></div>`;
           } else {
-            photoHtml = `<img class="city-media-photo" src="${style.src || ""}" alt="${item.label || ""}" onerror="this.onerror=null;this.src='${placeholderSvg}'">`;
+            photoHtml = `<img class="city-media-photo" src="${style.src || ""}" alt="${esc(item.label || "")}" onerror="this.onerror=null;this.src='${placeholderSvg}'">`;
           }
           return `
-            <div class="city-media-card" data-media-idx="${idx}" title="${item.label || ""}">
+            <div class="city-media-card" data-media-idx="${idx}" title="${esc(item.label || "")}">
               ${photoHtml}
-              <div class="city-media-label">${item.label || ""}</div>
+              <div class="city-media-label">${esc(item.label || "")}</div>
             </div>
           `;
         })
@@ -1379,7 +1830,6 @@ export function init(ctx) {
         `;
       } else if (Array.isArray(rail.stations) && rail.stations.length > 0) {
         // One fold per station with its own fares; the whole box folds too (user, 2026-11-05)
-        const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
         const norm = (t) => String(t || "").replace(/\s+/g, "");
         const fares = Array.isArray(city.info?.fares) ? city.info.fares : [];
         const stations = rail.stations;
@@ -1392,13 +1842,13 @@ export function init(ctx) {
         const fareRow = (fr) => {
           const p = fr.price && typeof fr.price.amount === "number"
             ? `${fr.price_note === "약" ? "약 " : ""}${fr.price.amount.toLocaleString()} ${fr.price.currency}`
-            : esc(fr.price_note || "미확인");
+            : esc(fr.price_note || "-");
           const krw = fr.price && util.toKRW ? util.toKRW(fr.price.amount, fr.price.currency) : null;
           const krwText = krw ? ` <span class="fare-krw">(${util.formatKRW ? util.formatKRW(krw) : krw + "원"})</span>` : "";
           const src = fr.source ? ` <a class="fare-src" href="${esc(fr.source)}" target="_blank" rel="noopener">↗</a>` : "";
           return `<div class="fare-row">
             <span class="fare-to">→ ${esc(fr.to_city)}</span>
-            <span class="fare-train">${esc(fr.train)} · ${fr.hours}시간</span>
+            <span class="fare-train">${esc(fr.train)} · ${formatHours(Number(fr.hours))}</span>
             <span class="fare-price">${p}${krwText}${src}</span>
           </div>`;
         };
@@ -1442,9 +1892,9 @@ export function init(ctx) {
     header.innerHTML = `
       ${mediaSectionHtml}
       <div class="detail-title-line">
-        <h2 class="detail-title">${city.city}</h2>
-        ${city.local ? `<span class="detail-local">${city.local}</span>` : ""}
-        <span class="badge">${city.kind || ""}</span>
+        <h2 class="detail-title">${esc(city.city)}</h2>
+        ${city.local ? `<span class="detail-local">${esc(city.local)}</span>` : ""}
+        <span class="badge">${esc(city.kind || "")}</span>
       </div>
       <div class="detail-actions">
         <button type="button" class="btn btn-pick-city like ${pick === "like" ? "is-active" : ""}" data-pick="like">♥ 끌림</button>
@@ -1488,12 +1938,13 @@ export function init(ctx) {
 
     const addStopBtn = header.querySelector('[data-action="add-stop"]');
     if (addStopBtn) {
+      addStopBtn.textContent = inRoute(store, city.id) ? "일정에 있음 ✓" : "경로에 추가";
       addStopBtn.addEventListener("click", () => {
-        store.addStop(city.id);
-        addStopBtn.textContent = "추가됨 ✓";
-        setTimeout(() => {
-          if (addStopBtn) addStopBtn.textContent = "경로에 추가";
-        }, 1200);
+        if (inRoute(store, city.id)) {
+          bus.emit("pane:show", { pane: "plan" });
+        } else {
+          store.addStop(city.id);
+        }
       });
     }
 
@@ -1507,31 +1958,31 @@ export function init(ctx) {
       const infoSection = document.createElement("div");
       infoSection.className = "detail-info-section";
 
-      let lodgingText = "비용 정보 없음";
+      let lodgingText = "-";
       if (city.info.lodging) {
         const dorm = city.info.lodging.dorm_median;
         const krw = city.info.lodging.krw;
         const dormPart = dorm && dorm.amount ? `${dorm.amount} ${dorm.currency}` : "";
         const krwPart = krw ? ` (${util.formatKRW(krw)})` : "";
-        lodgingText = dormPart || krwPart ? `${dormPart}${krwPart}` : "비용 정보 없음";
+        lodgingText = dormPart || krwPart ? `${dormPart}${krwPart}` : "-";
       }
 
-      let cheapMealText = "비용 정보 없음";
+      let cheapMealText = "-";
       if (city.info.food?.cheap_meal) {
         const cm = city.info.food.cheap_meal;
         const krw = city.info.food.cheap_meal_krw;
         const cmPart = cm.amount ? `${cm.amount} ${cm.currency}` : "";
         const krwPart = krw ? ` (${util.formatKRW(krw)})` : "";
-        cheapMealText = cmPart || krwPart ? `${cmPart}${krwPart}` : "비용 정보 없음";
+        cheapMealText = cmPart || krwPart ? `${cmPart}${krwPart}` : "-";
       }
 
-      let localMealText = "비용 정보 없음";
+      let localMealText = "-";
       if (city.info.food?.local_meal) {
         const lm = city.info.food.local_meal;
         const krw = city.info.food.local_meal_krw;
         const lmPart = lm.amount ? `${lm.amount} ${lm.currency}` : "";
         const krwPart = krw ? ` (${util.formatKRW(krw)})` : "";
-        localMealText = lmPart || krwPart ? `${lmPart}${krwPart}` : "비용 정보 없음";
+        localMealText = lmPart || krwPart ? `${lmPart}${krwPart}` : "-";
       }
 
       let foodSectionHtml = "";
@@ -1560,7 +2011,7 @@ export function init(ctx) {
                     if (style.backgroundImage) {
                       photoHtml = `<div class="dish-photo" data-dish-id="${item.id}" style="background-image: ${style.backgroundImage}; background-size: ${style.backgroundSize}; background-position: ${style.backgroundPosition}; background-repeat: no-repeat; cursor: pointer;"></div>`;
                     } else {
-                      photoHtml = `<img class="dish-photo" data-dish-id="${item.id}" src="${style.src || ""}" alt="${item.name || ""}" onerror="this.onerror=null;this.src='${placeholderSvg}'" style="cursor: pointer;">`;
+                      photoHtml = `<img class="dish-photo" data-dish-id="${item.id}" src="${style.src || ""}" alt="${esc(item.name || "")}" onerror="this.onerror=null;this.src='${placeholderSvg}'" style="cursor: pointer;">`;
                     }
                   }
 
@@ -1610,7 +2061,7 @@ export function init(ctx) {
                       ${photoHtml}
                       <div class="dish-body">
                         <div class="dish-header">
-                          <span class="dish-name">${item.name || ""}</span>
+                          <span class="dish-name">${esc(item.name || "")}</span>
                           ${item.local_name ? `<span class="dish-local">${item.local_name}</span>` : ""}
                         </div>
                         ${priceHtml}
@@ -1896,6 +2347,11 @@ export function init(ctx) {
       spotFilterBar.innerHTML = catChipsHtml;
       spotsSection.appendChild(spotFilterBar);
 
+      const spotsLegend = document.createElement("p");
+      spotsLegend.className = "spots-legend";
+      spotsLegend.textContent = "흐린 값(약·?)은 확인하지 못한 값입니다";
+      spotsSection.appendChild(spotsLegend);
+
       const spotsContainer = document.createElement("div");
       spotsContainer.className = "spots-container";
 
@@ -1954,6 +2410,21 @@ export function init(ctx) {
       }
       spotsSection.appendChild(spotsContainer);
 
+      function isFreeSpot(s) {
+        if (s.cost) {
+          return s.cost.free === true;
+        }
+        if (!s.fee || (!s.fee.amount && !s.fee.free && !s.fee.text && s.fee !== "무료" && s.fee.krw == null)) {
+          return true;
+        }
+        return Boolean(
+          s.fee?.free === true ||
+          s.fee === "무료" ||
+          s.fee?.amount === 0 ||
+          s.fee?.krw === 0
+        );
+      }
+
       function updateSpotVisibility() {
         spotsContainer.querySelectorAll(".spot-card").forEach((card) => {
           const sId = card.getAttribute("data-spot-id");
@@ -1961,21 +2432,7 @@ export function init(ctx) {
           if (!s) return;
 
           let catMatch = selectedCat === "all" || (s.cat || s.category_std) === selectedCat;
-          let freeMatch = true;
-          if (freeOnly) {
-            if (s.cost) {
-              freeMatch = s.cost.free === true;
-            } else if (!s.fee || (!s.fee.amount && !s.fee.free && !s.fee.text && s.fee !== "무료" && s.fee.krw == null)) {
-              freeMatch = true;
-            } else {
-              const isFree =
-                s.fee?.free === true ||
-                s.fee === "무료" ||
-                s.fee?.amount === 0 ||
-                s.fee?.krw === 0;
-              freeMatch = Boolean(isFree);
-            }
-          }
+          let freeMatch = !freeOnly || isFreeSpot(s);
           const pickNow = store.getPick(sId);
           const pickMatch = selectedPick === "all" || (selectedPick === "none" ? pickNow !== "like" && pickNow !== "pass" : pickNow === selectedPick);
           card.hidden = !(catMatch && freeMatch && pickMatch);
@@ -1989,6 +2446,38 @@ export function init(ctx) {
       }
       updateSpotVisibility();
       spotsSection._refreshSpots = updateSpotVisibility;
+      spotsSection._ensureSpotVisible = (spotId) => {
+        const s = allSpots.find((item) => item.id === spotId);
+        if (!s) return;
+        if (selectedCat !== "all" && (s.cat || s.category_std) !== selectedCat) {
+          selectedCat = "all";
+          spotFilterBar.querySelectorAll("button[data-cat]").forEach((b) => {
+            b.classList.toggle("is-active", b.getAttribute("data-cat") === "all");
+          });
+        }
+        if (freeOnly && !isFreeSpot(s)) {
+          freeOnly = false;
+          spotFilterBar.querySelector("button[data-filter-free]")?.classList.remove("is-active");
+        }
+        if (selectedPick !== "all") {
+          const pickNow = store.getPick(spotId);
+          const pickMatch = selectedPick === "none" ? pickNow !== "like" && pickNow !== "pass" : pickNow === selectedPick;
+          if (!pickMatch) {
+            selectedPick = "all";
+            pickBar.querySelectorAll("[data-pick-filter]").forEach((x) => {
+              x.classList.toggle("is-active", x.dataset.pickFilter === "all");
+            });
+          }
+        }
+        updateSpotVisibility();
+        const card = Array.from(spotsContainer.querySelectorAll(".spot-card")).find(
+          (c) => c.getAttribute("data-spot-id") === spotId
+        );
+        if (card) {
+          const group = card.closest("details.spot-group");
+          if (group) group.open = true;
+        }
+      };
 
       pickBar.addEventListener("click", (e) => {
         const b = e.target.closest("[data-pick-filter]");
@@ -2053,14 +2542,13 @@ export function init(ctx) {
 
   // City introduction (user, 2026-11-05): one flowing story; tier 2 and 3 add deeper reading when researched
   function introHtml(city) {
-    const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
     const it = city.info?.intro;
     const story = Array.isArray(it?.story) ? it.story.filter(Boolean) : [];
     const hooks = Array.isArray(it?.hooks) && it.hooks.length
       ? `<div class="intro-hooks">${it.hooks.map((h) => `<span class="intro-hook">${esc(h)}</span>`).join("")}</div>`
       : "";
     const facts = [];
-    if (it?.winter?.temp) facts.push(`<div class="intro-fact"><span class="intro-fact-k">12~2월</span><span class="intro-fact-v">${esc(it.winter.temp)}${it.winter.note ? ` · ${esc(it.winter.note)}` : ""}</span></div>`);
+    if (it?.winter?.temp) facts.push(`<div class="intro-fact"><span class="intro-fact-k">겨울 날씨</span><span class="intro-fact-v">${esc(it.winter.temp)}${it.winter.note ? ` · ${esc(it.winter.note)}` : ""}</span></div>`);
     if (it?.stay?.nights) facts.push(`<div class="intro-fact"><span class="intro-fact-k">추천 체류</span><span class="intro-fact-v">${esc(it.stay.nights)}${it.stay.why ? ` · ${esc(it.stay.why)}` : ""}</span></div>`);
     const deeper = (key, title) => {
       const d = city.info?.[key];
@@ -2083,20 +2571,54 @@ export function init(ctx) {
   }
 
   // Research tiers (user, 2026-11-05): 1 = basic (about 10 spots, 3+ dishes, intro), 2 = 20 to 50 spots, 3 = 50 to 100+ spots with restaurants
-  function researchLevel(cityId) {
-    const n = (data.spotsOfCity(cityId) || []).length;
-    return n >= 50 ? 3 : n >= 20 ? 2 : 1;
+  function researchStatus(cityId) {
+    const spots = data.spotsOfCity(cityId) || [];
+    const count = spots.length;
+    const level = count >= 50 ? 3 : count >= 20 ? 2 : 1;
+    const hasCost = (s) => {
+      if (s.cost) {
+        if (s.cost.free === true) return true;
+        if (Array.isArray(s.cost.items) && s.cost.items.length > 0) return true;
+        if (s.cost.min_total && s.cost.min_total.amount != null) return true;
+        if (s.cost.note && !isMissingFact(stripUnverifiedTag(s.cost.note))) return true;
+      }
+      if (s.fee) {
+        if (s.fee === "무료" || s.fee.free === true || s.fee.amount != null || s.fee.krw != null) return true;
+        if (typeof s.fee === "string" && !isMissingFact(stripUnverifiedTag(s.fee))) return true;
+        if (s.fee.text && !isMissingFact(stripUnverifiedTag(s.fee.text))) return true;
+      }
+      return false;
+    };
+    const withCost = spots.filter((s) => {
+      const uv = Array.isArray(s.unverified_fields) ? s.unverified_fields : [];
+      if (uv.includes("cost") || uv.includes("fee")) return false;
+      return hasCost(s);
+    }).length;
+    const withPhotos = spots.filter((s) => Array.isArray(s.photos) && s.photos.length > 0).length;
+    const complete = count > 0 && withCost >= count * 0.8 && withPhotos >= count * 0.8;
+    return { count, level, complete };
   }
   function researchReqHtml(city) {
     const key = "research:" + city.id;
     const tier = store.getResearchTier ? store.getResearchTier(key) : (store.getPick(key) === "request" ? 2 : 0);
-    const level = researchLevel(city.id);
-    const btn = (n) => {
+    const { count, level, complete } = researchStatus(city.id);
+    const btn = (n, offLabel, onLabel) => {
       const on = tier === n;
-      const done = level >= n;
-      return `<button type="button" class="btn btn-research-req ${on ? "is-active" : ""}" data-action="request-research" data-tier="${n}"${done ? " disabled" : ""}>${done ? `${n}단계 완료` : on ? `${n}단계 요청됨` : `${n}단계 조사`}</button>`;
+      return `<button type="button" class="btn btn-research-req ${on ? "is-active" : ""}" data-action="request-research" data-tier="${n}">${on ? onLabel : offLabel}</button>`;
     };
-    return `<span class="research-req" role="group" aria-label="조사 요청"><span class="research-level" title="2단계: 장소 20~50곳 · 3단계: 장소 50~100곳 이상과 음식별 대표 식당">지금 ${level}단계</span>${btn(2)}${btn(3)}</span>`;
+    const b2 =
+      level < 2
+        ? btn(2, "장소 더 조사 요청", "조사 요청됨 · 취소")
+        : level === 2 && !complete
+          ? btn(2, "보강 조사 요청", "보강 조사 요청됨 · 취소")
+          : "";
+    const b3 =
+      level < 3
+        ? btn(3, "식당까지 전체 조사 요청", "전체 조사 요청됨 · 취소")
+        : level >= 3 && !complete
+          ? btn(3, "보강 조사 요청", "보강 조사 요청됨 · 취소")
+          : "";
+    return `<span class="research-req" role="group" aria-label="조사 요청"><span class="research-level">조사: 장소 ${count}곳</span>${b2}${b3}</span>`;
   }
   function bindResearchReq(root, cityId) {
     if (!root) return;
@@ -2194,11 +2716,12 @@ export function init(ctx) {
       nameEl.title = "지도에서 보기";
       nameEl.addEventListener("click", (e) => {
         e.stopPropagation();
-        bus.emit("spot:focus", { spotId: spot.id, source: "card" });
         if (window.matchMedia("(max-width: 899px)").matches) {
-          bus.emit("pane:show", { pane: "map" });
-          document.querySelector('#mobile-tabs button[data-pane="map"]')?.click();
+          const mapTab = document.querySelector('#mobile-tabs button[data-pane="map"]');
+          if (mapTab) mapTab.click();
+          else bus.emit("pane:show", { pane: "map" });
         }
+        bus.emit("spot:focus", { spotId: spot.id, source: "card" });
       });
     }
 
@@ -2228,7 +2751,6 @@ export function init(ctx) {
       return krw != null ? `${text} (약 ${util.formatKRW(krw)})` : text;
     };
 
-    const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
     const formatCostItem = (item) => {
       if (!item) return "";
       const label = item.label ? esc(item.label) : "";
@@ -2278,7 +2800,7 @@ export function init(ctx) {
       } else if (spot.cost.note) {
         feeText = esc(spot.cost.note);
       } else {
-        feeText = "비용 미확인";
+        feeText = "-";
       }
     } else if (spot.fee) {
       if (spot.fee.text) {
@@ -2306,23 +2828,38 @@ export function init(ctx) {
       } else if (spot.fee.amount != null) {
         feeText = formatWithKRW(spot.fee.amount, spot.fee.currency, spot.fee.krw);
       } else {
-        feeText = "비용 미확인";
+        feeText = "-";
       }
     } else {
-      feeText = "비용 미확인";
+      feeText = "-";
     }
+
+    const normalizeFact = (raw) => {
+      if (!raw) return { text: "", hadTag: false };
+      const str = String(raw);
+      const hadTag = /\(미확인\)/.test(str);
+      const stripped = stripUnverifiedTag(str);
+      return { text: isMissingFact(stripped) ? "-" : stripped, hadTag };
+    };
 
     const unverified = new Set(Array.isArray(spot.unverified_fields) ? spot.unverified_fields : []);
     const isUnverified = (...keys) => keys.some((k) => unverified.has(k));
-    if (feeText && feeText !== "비용 미확인" && isUnverified("cost", "fee")) {
-      feeText += '<span class="fact-unverified"> (미확인)</span>';
+    const feeNorm = normalizeFact(feeText);
+    feeText = feeNorm.text;
+    if (feeText && (isUnverified("cost", "fee") || feeNorm.hadTag)) {
+      feeText = wrapUnverified(feeText, "numeric");
     }
 
-    let hoursText = spot.hours ? esc(spot.hours) : "";
-    if (hoursText && isUnverified("hours")) {
-      hoursText += '<span class="fact-unverified"> (미확인)</span>';
+    const hoursNorm = normalizeFact(spot.hours ? esc(spot.hours) : "");
+    let hoursText = hoursNorm.text;
+    if (hoursText && (isUnverified("hours") || hoursNorm.hadTag)) {
+      hoursText = wrapUnverified(hoursText, "text");
     }
-    let closedText = spot.closed ? esc(spot.closed) : "";
+    const closedNorm = normalizeFact(spot.closed ? esc(spot.closed) : "");
+    let closedText = closedNorm.text;
+    if (closedText && (isUnverified("closed") || closedNorm.hadTag)) {
+      closedText = wrapUnverified(closedText, "text");
+    }
 
     let transportText = "";
     if (spot.transport) {
@@ -2350,11 +2887,15 @@ export function init(ctx) {
       durationText = esc(spot.duration);
     }
 
-    if (transportText && isUnverified("transport")) {
-      transportText += '<span class="fact-unverified"> (미확인)</span>';
+    const transportNorm = normalizeFact(transportText);
+    transportText = transportNorm.text;
+    if (transportText && (isUnverified("transport") || transportNorm.hadTag)) {
+      transportText = wrapUnverified(transportText, "numeric");
     }
-    if (durationText && isUnverified("duration_min", "duration")) {
-      durationText += '<span class="fact-unverified"> (미확인)</span>';
+    const durationNorm = normalizeFact(durationText);
+    durationText = durationNorm.text;
+    if (durationText && (isUnverified("duration_min", "duration") || durationNorm.hadTag)) {
+      durationText = wrapUnverified(durationText, "numeric");
     }
 
     let ratingText = "";
@@ -2428,9 +2969,9 @@ export function init(ctx) {
   }
 
   // --- 5. Event Listeners ---
-  bus.on("city:focus", ({ cityId, source }) => {
+  bus.on("city:focus", ({ cityId, source, tab }) => {
     if (source === "browse") return; // contract: ignore self
-    openCityDetail(cityId);
+    openCityDetail(cityId, tab ? { tab } : undefined);
     // A map click only opens the card on the map; the card's 자세히 button opens this pane (user, 2026-11-05)
     if (source === "popup") {
       bus.emit("pane:show", { pane: "browse" });
@@ -2439,13 +2980,24 @@ export function init(ctx) {
   });
 
   bus.on("spot:focus", ({ spotId, source }) => {
+    if (source === "card") return;
+    if (source === "popup") {
+      if (window.matchMedia("(max-width: 899px)").matches) {
+        const browseTab = document.querySelector('#mobile-tabs button[data-pane="browse"]');
+        if (browseTab) browseTab.click();
+        else bus.emit("pane:show", { pane: "browse" });
+      } else {
+        bus.emit("pane:show", { pane: "browse" });
+      }
+    }
     // If we're not in the city detail of this spot, switch to it
     const spot = (data.spots || []).find((s) => s.id === spotId);
-    if (spot && activeCityId !== spot.cityId) {
+    if (spot && (currentView !== "detail" || activeCityId !== spot.cityId)) {
       openCityDetail(spot.cityId);
     }
 
-    if (source !== "card") setDetailTab("spots", false);
+    setDetailTab("spots", false);
+    viewDetail.querySelector(".detail-spots-section")?._ensureSpotVisible?.(spotId);
     setTimeout(() => {
       const card = viewDetail.querySelector(`[data-spot-id="${spotId}"]`);
       if (card) {
@@ -2456,6 +3008,22 @@ export function init(ctx) {
         }, 1200);
       }
     }, 50);
+  });
+
+  bus.on("plan:changed", () => {
+    const btn = viewDetail.querySelector('[data-action="add-stop"]');
+    if (btn && activeCityId) {
+      btn.textContent = inRoute(store, activeCityId) ? "일정에 있음 ✓" : "경로에 추가";
+    }
+    viewCities.querySelectorAll(".city-row[data-city-id]").forEach((row) => {
+      const badge = row.querySelector(".city-row-stop-no");
+      if (!badge) return;
+      const n = stopNoOf(store, row.getAttribute("data-city-id"));
+      badge.textContent = n ? String(n) : "";
+      badge.hidden = !n;
+      if (n) badge.setAttribute("aria-label", `일정 ${n}번`);
+      else badge.removeAttribute("aria-label");
+    });
   });
 
   bus.on("pick:changed", ({ id, v }) => {

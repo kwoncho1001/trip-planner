@@ -27,14 +27,14 @@ export async function run(ctx) {
     return { pass: false, detail: `step 1 failed: ${scrollErr1}` };
   }
 
-  // 6. In it, open the detail of city:호이안 the same way browse-food.test.js does.
+  // 6. In it, open the detail of city:호찌민 the same way browse-food.test.js does.
   // MAKE SURE .food-section is visible and its right edge is inside the screen.
-  const city = ctx?.data?.cityById ? ctx.data.cityById("city:호이안") : null;
+  const city = ctx?.data?.cityById ? ctx.data.cityById("city:호찌민") : null;
   if (!city) {
-    return { pass: false, detail: 'step 2 failed: city "city:호이안" not found' };
+    return { pass: false, detail: 'step 2 failed: city "city:호찌민" not found' };
   }
   if (ctx?.bus?.emit) {
-    ctx.bus.emit("city:focus", { cityId: "city:호이안", source: "map" });
+    ctx.bus.emit("city:focus", { cityId: "city:호찌민", source: "map" });
   } else {
     return { pass: false, detail: "step 2 failed: ctx.bus.emit is not available" };
   }
@@ -56,7 +56,7 @@ export async function run(ctx) {
     return { pass: false, detail: `step 2 failed: ${scrollErr2}` };
   }
 
-  // 7. In it, add the city to the route with the detail button 경로에 추가. Click tab 일정 and MAKE SURE the route list shows 호이안.
+  // 7. In it, add the city to the route with the detail button 경로에 추가. Click tab 일정 and MAKE SURE the route list shows 호찌민.
   const addStopBtn = document.querySelector('[data-action="add-stop"]');
   if (!addStopBtn) {
     return { pass: false, detail: 'step 3 failed: button [data-action="add-stop"] not found' };
@@ -76,9 +76,9 @@ export async function run(ctx) {
     return { pass: false, detail: "step 3 failed: #pane-plan is not visible" };
   }
   const stopNames = Array.from(planPane.querySelectorAll(".stop-name")).map((el) => el.textContent.trim());
-  const hasHoiAn = stopNames.includes("호이안") || planPane.textContent.includes("호이안");
+  const hasHoiAn = stopNames.includes("호찌민") || planPane.textContent.includes("호찌민");
   if (!hasHoiAn) {
-    return { pass: false, detail: 'step 3 failed: route list does not show "호이안"' };
+    return { pass: false, detail: 'step 3 failed: route list does not show "호찌민"' };
   }
   const scrollErr3 = checkNoHorizontalScroll();
   if (scrollErr3) {

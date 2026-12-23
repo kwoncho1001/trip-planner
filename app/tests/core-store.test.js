@@ -1,26 +1,26 @@
 export async function run(ctx) {
   const errors = [];
 
-  // 7. Subscribe to pick:changed, CALL ctx.store.setPick("city:광저우", "like")
+  // 7. Subscribe to pick:changed, CALL ctx.store.setPick("city:프놈펜", "like")
   const pickEvents = [];
   const unsubPick = ctx?.bus?.on ? ctx.bus.on('pick:changed', (payload) => {
     pickEvents.push(payload);
   }) : null;
 
   if (ctx?.store?.setPick) {
-    await ctx.store.setPick('city:광저우', 'like');
+    await ctx.store.setPick('city:프놈펜', 'like');
   } else {
     errors.push('ctx.store.setPick is not a function');
   }
 
   const lastPick = pickEvents[pickEvents.length - 1];
-  if (!lastPick || lastPick.id !== 'city:광저우' || lastPick.v !== 'like') {
-    errors.push(`pick:changed payload mismatch: expected { id: "city:광저우", v: "like" }, got ${JSON.stringify(lastPick)}`);
+  if (!lastPick || lastPick.id !== 'city:프놈펜' || lastPick.v !== 'like') {
+    errors.push(`pick:changed payload mismatch: expected { id: "city:프놈펜", v: "like" }, got ${JSON.stringify(lastPick)}`);
   }
 
-  const pickValue = ctx?.store?.getPick ? ctx.store.getPick('city:광저우') : null;
+  const pickValue = ctx?.store?.getPick ? ctx.store.getPick('city:프놈펜') : null;
   if (pickValue !== 'like') {
-    errors.push(`getPick("city:광저우") expected "like", got "${pickValue}"`);
+    errors.push(`getPick("city:프놈펜") expected "like", got "${pickValue}"`);
   }
 
   if (typeof unsubPick === 'function') unsubPick();
@@ -32,12 +32,12 @@ export async function run(ctx) {
   }) : null;
 
   if (ctx?.store?.addStop) {
-    await ctx.store.addStop('city:홍콩');
+    await ctx.store.addStop('city:바탐방');
     if (planEventCount !== 1) {
       errors.push(`expected 1 plan:changed event after first addStop, got ${planEventCount}`);
     }
 
-    await ctx.store.addStop('city:선전');
+    await ctx.store.addStop('city:씨엠립');
     if (planEventCount !== 2) {
       errors.push(`expected 2 plan:changed events after second addStop, got ${planEventCount}`);
     }
@@ -65,8 +65,8 @@ export async function run(ctx) {
     }
 
     const dates = ctx?.util?.planDates ? ctx.util.planDates(ctx.store.getPlan()) : null;
-    if (!dates || !dates[1] || dates[1].arrive !== '2026-12-17') {
-      errors.push(`planDates[1].arrive expected "2026-12-17", got "${dates?.[1]?.arrive}"`);
+    if (!dates || !dates[1] || dates[1].arrive !== '2027-01-15') {
+      errors.push(`planDates[1].arrive expected "2027-01-15", got "${dates?.[1]?.arrive}"`);
     }
   }
 

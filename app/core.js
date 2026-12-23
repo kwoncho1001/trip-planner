@@ -2,7 +2,7 @@
  * Asia trip planner v4 - Shared core
  * docs/design/app-contract.md
  */
-import { sync, mergePicks } from "./sync.js";
+import { sync, mergePicks, normalizePlan, planTForConnect, mergeImportPicks, DEFAULT_START_DATE } from "./sync.js";
 
 // --- Event Bus (contract §4) ---
 const listeners = new Map();
@@ -122,7 +122,10 @@ export const util = {
 
   formatKRW(n) {
     if (n == null || isNaN(n)) return "";
-    const num = Number(n);
+    let num = Number(n);
+    if (Math.abs(num) >= 100 && Math.abs(num) < 10000) {
+      num = Math.round(num / 100) * 100;
+    }
     if (num >= 10000) {
       const man = num / 10000;
       const formatted = Number.isInteger(man) ? String(man) : parseFloat(man.toFixed(1)).toString();
@@ -136,7 +139,7 @@ export const util = {
       return [];
     }
     const result = [];
-    let currentArrive = plan.startDate || "2026-12-13";
+    let currentArrive = plan.startDate || DEFAULT_START_DATE;
     for (let i = 0; i < plan.stops.length; i++) {
       const stop = plan.stops[i];
       const nights = Number(stop.nights) || 0;
@@ -192,14 +195,16 @@ export const util = {
       backgroundSize: `100% ${c * 100}%`,
       backgroundPosition: pos
     };
-  }
+  },
+
+  toast
 };
 
 // --- Store (contract §5) ---
 function createEmptyPlan() {
   return {
     version: 1,
-    startDate: "2026-12-13",
+    startDate: DEFAULT_START_DATE,
     budget: { dailyMiscKRW: 5000, mealsPerDay: 3 },
     stops: [],
     legs: [],
@@ -207,14 +212,48 @@ function createEmptyPlan() {
   };
 }
 
+function legKey(from, to) {
+  return from + ">" + to;
+}
+
+function legHasData(leg) {
+  if (!leg) return false;
+  return Boolean(leg.mode) || (leg.hours != null && leg.hours !== "") || (leg.cost != null && leg.cost !== "") || Boolean(leg.overnight);
+}
+
 function syncLegs(plan) {
   if (!plan || !Array.isArray(plan.stops)) return;
+  plan.legMemo = plan.legMemo || {};
+  const makeLeg = (from, to) => {
+    const saved = plan.legMemo[legKey(from, to)];
+    if (saved) {
+      const copy = JSON.parse(JSON.stringify(saved));
+      copy.fromCityId = from;
+      copy.toCityId = to;
+      return copy;
+    }
+    return {
+      fromCityId: from,
+      toCityId: to,
+      mode: null,
+      hours: null,
+      cost: null,
+      currency: null,
+      overnight: false
+    };
+  };
+  const saveLegMemo = (leg) => {
+    if (leg && leg.fromCityId && leg.toCityId && legHasData(leg)) {
+      plan.legMemo[legKey(leg.fromCityId, leg.toCityId)] = JSON.parse(JSON.stringify(leg));
+    }
+  };
   const stops = plan.stops;
   for (let i = 0; i < stops.length; i++) {
     const stop = stops[i];
     const nextStop = stops[i + 1];
     if (!nextStop) {
       if (stops.length > 1 && stop.leg) {
+        saveLegMemo(stop.leg);
         stop.leg = {
           mode: null,
           hours: null,
@@ -225,27 +264,12 @@ function syncLegs(plan) {
       }
     } else {
       if (!stop.leg) {
-        stop.leg = {
-          fromCityId: stop.cityId,
-          toCityId: nextStop.cityId,
-          mode: null,
-          hours: null,
-          cost: null,
-          currency: null,
-          overnight: false
-        };
+        stop.leg = makeLeg(stop.cityId, nextStop.cityId);
       } else {
         if (stop.leg.fromCityId || stop.leg.toCityId) {
           if (stop.leg.fromCityId !== stop.cityId || stop.leg.toCityId !== nextStop.cityId) {
-            stop.leg = {
-              fromCityId: stop.cityId,
-              toCityId: nextStop.cityId,
-              mode: null,
-              hours: null,
-              cost: null,
-              currency: null,
-              overnight: false
-            };
+            saveLegMemo(stop.leg);
+            stop.leg = makeLeg(stop.cityId, nextStop.cityId);
           }
         } else {
           stop.leg.fromCityId = stop.cityId;
@@ -266,35 +290,129 @@ function nextStopKey() {
   return "s" + now;
 }
 
-let storageBannerTimer = null;
-function showStorageBanner(text) {
+const BANNER_PRIORITY = { error: 3, warning: 2, toast: 1 };
+let activeBanner = null;
+const bannerQueue = [];
+
+function dismissActiveBanner() {
+  if (!activeBanner) return;
+  if (activeBanner.timer) clearTimeout(activeBanner.timer);
+  activeBanner.el?.remove();
+  activeBanner = null;
+  renderNextBanner();
+}
+
+function renderNextBanner() {
+  if (typeof document === "undefined") return;
   const slot = document.getElementById("banner-slot");
   if (!slot) return;
-  let b = document.getElementById("storage-banner");
-  if (!b) {
-    b = document.createElement("div");
-    b.id = "storage-banner";
-    b.className = "banner warning";
-    slot.appendChild(b);
+  if (activeBanner || bannerQueue.length === 0) {
+    if (!activeBanner) slot.innerHTML = "";
+    return;
   }
-  b.textContent = text;
-  b.hidden = false;
-  if (storageBannerTimer) clearTimeout(storageBannerTimer);
-  storageBannerTimer = setTimeout(() => {
-    b.hidden = true;
-  }, 4000);
+  let bestIdx = 0;
+  for (let i = 1; i < bannerQueue.length; i++) {
+    if (BANNER_PRIORITY[bannerQueue[i].kind] > BANNER_PRIORITY[bannerQueue[bestIdx].kind]) {
+      bestIdx = i;
+    }
+  }
+  const [entry] = bannerQueue.splice(bestIdx, 1);
+  slot.innerHTML = "";
+  const { kind, text, action, timeoutMs } = entry;
+  const div = document.createElement("div");
+  div.className = `banner ${kind}`;
+  if (kind === "error") {
+    div.setAttribute("role", "alert");
+    div.setAttribute("aria-live", "assertive");
+  } else {
+    div.setAttribute("role", "status");
+    div.setAttribute("aria-live", "polite");
+  }
+
+  const msg = document.createElement("span");
+  msg.className = "banner-text";
+  msg.textContent = String(text ?? "");
+  div.appendChild(msg);
+
+  const actions = document.createElement("div");
+  actions.className = "banner-actions";
+  if (action && action.label && typeof action.run === "function") {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "banner-action";
+    btn.textContent = action.label;
+    btn.addEventListener("click", () => {
+      dismissActiveBanner();
+      action.run();
+    });
+    actions.appendChild(btn);
+  }
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "banner-close";
+  closeBtn.setAttribute("aria-label", "닫기");
+  closeBtn.textContent = "닫기";
+  closeBtn.addEventListener("click", () => {
+    dismissActiveBanner();
+  });
+  actions.appendChild(closeBtn);
+  div.appendChild(actions);
+  slot.appendChild(div);
+
+  let timer = null;
+  if (timeoutMs > 0) {
+    timer = setTimeout(() => {
+      if (activeBanner && activeBanner.el === div) {
+        dismissActiveBanner();
+      }
+    }, timeoutMs);
+  }
+  activeBanner = { entry, el: div, timer };
+}
+
+function enqueueBanner(entry) {
+  if (typeof document === "undefined") return;
+  if (!document.getElementById("banner-slot")) return;
+  if (entry.kind === "toast") {
+    for (let i = bannerQueue.length - 1; i >= 0; i--) {
+      if (bannerQueue[i].kind === "toast") bannerQueue.splice(i, 1);
+    }
+    if (activeBanner && activeBanner.entry.kind === "toast") {
+      if (activeBanner.timer) clearTimeout(activeBanner.timer);
+      activeBanner.el?.remove();
+      activeBanner = null;
+    }
+  } else {
+    const dupActive = activeBanner && activeBanner.entry.kind === entry.kind && activeBanner.entry.text === entry.text;
+    const dupQueued = bannerQueue.some((b) => b.kind === entry.kind && b.text === entry.text);
+    if (dupActive || dupQueued) return;
+    if (activeBanner && BANNER_PRIORITY[entry.kind] > BANNER_PRIORITY[activeBanner.entry.kind]) {
+      if (activeBanner.timer) clearTimeout(activeBanner.timer);
+      activeBanner.el?.remove();
+      bannerQueue.unshift(activeBanner.entry);
+      activeBanner = null;
+    }
+  }
+  bannerQueue.push(entry);
+  if (!activeBanner) renderNextBanner();
+}
+
+function showStorageBanner(text) {
+  enqueueBanner({
+    kind: "warning",
+    text: String(text ?? ""),
+    action: null,
+    timeoutMs: 6000
+  });
 }
 
 function showSaveError() {
-  const slot = document.getElementById("banner-slot");
-  if (!slot) return;
-  const div = document.createElement("div");
-  div.className = "banner error";
-  div.textContent = "저장하지 못했습니다. 다시 시도하세요";
-  slot.appendChild(div);
-  setTimeout(() => {
-    div.remove();
-  }, 4000);
+  enqueueBanner({
+    kind: "error",
+    text: "저장하지 못했습니다. 다시 시도하세요",
+    action: null,
+    timeoutMs: 0
+  });
 }
 
 let resolveStoreReady;
@@ -302,20 +420,28 @@ const storeReadyPromise = new Promise((resolve) => {
   resolveStoreReady = resolve;
 });
 
-
+export function toast(text, action) {
+  const hasAction = Boolean(action && action.label && typeof action.run === "function");
+  enqueueBanner({
+    kind: "toast",
+    text: String(text ?? ""),
+    action: hasAction ? action : null,
+    timeoutMs: hasAction ? 10000 : 5000
+  });
+}
 
 export const store = {
   ready: storeReadyPromise,
   picksMap: {},
   planObj: createEmptyPlan(),
+  undoStack: [],
   useLocal: false,
   isSelftest: false,
   db: null,
   refPicks: null,
   refPlan: null,
-  picksDocExists: false,
-  planDocExists: false,
   initialized: false,
+  readyDone: false,
 
   async init() {
     if (this.initialized) return this.ready;
@@ -326,6 +452,7 @@ export const store = {
       new URLSearchParams(window.location.search).has("selftest");
 
     if (this.isSelftest) {
+      this.readyDone = true;
       resolveStoreReady();
       return this.ready;
     }
@@ -356,19 +483,23 @@ export const store = {
         let planLoaded = false;
         const checkReady = () => {
           if (picksLoaded && planLoaded) {
+            this.readyDone = true;
             resolveStoreReady();
           }
         };
 
         this.refPicks.onSnapshot(
           (snap) => {
-            this.picksDocExists = Boolean(snap && snap.exists);
             // db snapshots are frozen: copy them so setPick can add keys
             this.picksMap = (snap && snap.exists) ? JSON.parse(JSON.stringify(snap.data() || {})) : {};
             picksLoaded = true;
             checkReady();
           },
           (err) => {
+            if (this.readyDone) {
+              showSaveError();
+              return;
+            }
             console.warn("db picks snapshot error, fallback to localStorage", err);
             this.fallbackToLocal();
           }
@@ -376,15 +507,19 @@ export const store = {
 
         this.refPlan.onSnapshot(
           (snap) => {
-            this.planDocExists = Boolean(snap && snap.exists);
             this.planObj =
-              (snap && snap.exists && snap.data()?.version)
-                ? JSON.parse(JSON.stringify(snap.data()))
+              (snap && snap.exists && Array.isArray(snap.data()?.stops))
+                ? normalizePlan(JSON.parse(JSON.stringify(snap.data())))
                 : createEmptyPlan();
+            this.undoStack = [];
             planLoaded = true;
             checkReady();
           },
           (err) => {
+            if (this.readyDone) {
+              showSaveError();
+              return;
+            }
             console.warn("db plan snapshot error, fallback to localStorage", err);
             this.fallbackToLocal();
           }
@@ -410,7 +545,7 @@ export const store = {
     }
     try {
       const savedPlan = localStorage.getItem("trip-plan");
-      this.planObj = savedPlan ? JSON.parse(savedPlan) : createEmptyPlan();
+      this.planObj = savedPlan ? normalizePlan(JSON.parse(savedPlan)) : createEmptyPlan();
     } catch (e) {
       this.planObj = createEmptyPlan();
     }
@@ -420,14 +555,15 @@ export const store = {
       this.planT = 0;
     }
     if (sync.enabled() && !this.isSelftest) {
-      // Start with the other devices' picks, but never wait more than 5 s for GitHub
-      await Promise.race([this.syncNow(), new Promise((r) => setTimeout(r, 5000))]);
+      // Start with local data right away and sync in the background
+      this.syncNow();
       const pullAgain = () => {
         if (document.visibilityState === "visible") this.syncNow();
       };
       document.addEventListener("visibilitychange", pullAgain);
       setInterval(pullAgain, 90000);
     }
+    this.readyDone = true;
     resolveStoreReady();
   },
 
@@ -446,6 +582,7 @@ export const store = {
       localStorage.setItem("trip-plan", JSON.stringify(this.planObj));
       localStorage.setItem("trip-plan-t", String(this.planT || 0));
     } catch (e) {
+      this.setSyncStatus("error", "이 기기에 저장하지 못했습니다");
       showSaveError();
     }
   },
@@ -466,6 +603,72 @@ export const store = {
     };
   },
 
+  backupPlan(reason) {
+    if (this.isSelftest) return false;
+    if (!this.planObj || !Array.isArray(this.planObj.stops) || this.planObj.stops.length === 0) {
+      return false;
+    }
+    try {
+      localStorage.setItem(
+        "trip-plan-backup",
+        JSON.stringify({
+          savedAt: new Date().toISOString(),
+          reason,
+          plan: this.planObj
+        })
+      );
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+
+  getBackup() {
+    try {
+      const raw = localStorage.getItem("trip-plan-backup");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  },
+
+  async restoreBackup() {
+    const b = this.getBackup();
+    if (!b || !b.plan) return false;
+    this.backupPlan("restore");
+    await this.setPlan(b.plan);
+    return true;
+  },
+
+  async importData(dataObj) {
+    const targetPlan = dataObj?.plan || (dataObj?.stops ? dataObj : null);
+    if (targetPlan) {
+      this.backupPlan("import");
+      await this.setPlan(normalizePlan(targetPlan));
+    }
+    const before = this.picksMap || {};
+    const incomingPicks = dataObj?.picks || {};
+    const merged = mergeImportPicks(before, incomingPicks);
+    const changedIds = Object.keys(merged).filter((id) => {
+      const a = before[id];
+      const b = merged[id];
+      if (a === b) return false;
+      if (!a || !b) return true;
+      return a.v !== b.v || a.t !== b.t || a.tier !== b.tier || (a.note || "") !== (b.note || "");
+    });
+    this.picksMap = merged;
+    await this.savePicks();
+    for (const id of changedIds) {
+      bus.emit("pick:changed", { id, v: this.getPick(id) });
+    }
+    return {
+      picks: Object.keys(incomingPicks).length,
+      stops: Array.isArray(targetPlan?.stops) ? targetPlan.stops.length : 0
+    };
+  },
+
   /** Take newer picks and a newer plan from the gist; true when the gist must be updated. */
   applyRemote(remote) {
     if (!remote) return true;
@@ -474,17 +677,19 @@ export const store = {
     const changedIds = Object.keys(merged).filter((id) => merged[id] !== before[id]);
     this.picksMap = merged;
     let planChanged = false;
+    let kept = false;
     if (remote.plan && (remote.planT || 0) > (this.planT || 0)) {
-      const p = JSON.parse(JSON.stringify(remote.plan));
-      if (!p.legs) p.legs = [];
-      if (!p.requests) p.requests = [];
+      const p = normalizePlan(JSON.parse(JSON.stringify(remote.plan)));
+      kept = this.backupPlan("remote");
       this.planObj = p;
+      this.undoStack = [];
       this.planT = remote.planT;
       planChanged = true;
     }
     if (changedIds.length || planChanged) this.saveLocal();
     for (const id of changedIds) bus.emit("pick:changed", { id, v: this.getPick(id) });
     if (planChanged) bus.emit("plan:changed", { plan: this.planObj });
+    if (kept) showStorageBanner("다른 기기의 일정으로 바뀌었습니다. 이전 일정은 '내보내기'의 '이전 일정 되살리기'에 있습니다");
     const rp = remote.picks || {};
     const same = (x, y) => x && y && x.t === y.t && x.v === y.v && (x.note || "") === (y.note || "");
     const picksDiffer = Object.keys(merged).some((id) => !same(merged[id], rp[id]));
@@ -530,6 +735,19 @@ export const store = {
       this.setSyncStatus("off", e.message || String(e));
       throw e;
     }
+    try {
+      const remote = await sync.pull();
+      const t = planTForConnect(this.planT, remote);
+      const sameStops = JSON.stringify((remote?.plan?.stops || []).map((s) => [s.cityId, s.nights])) === JSON.stringify((this.planObj?.stops || []).map((s) => [s.cityId, s.nights]));
+      if (t !== this.planT && !sameStops) {
+        this.backupPlan("connect");
+        this.planT = Math.min(t, (remote.planT || 0) - 1);
+      }
+    } catch (e) {
+      sync.disconnect();
+      this.setSyncStatus("off", e.message || String(e));
+      throw e;
+    }
     await this.syncNow();
   },
 
@@ -548,21 +766,11 @@ export const store = {
     return item.v === "curious" ? "like" : (item.v || "none");
   },
 
-  async setPick(id, v) {
-    const t = Date.now();
-    const existing = this.picksMap[id] || {};
-    const nextPick = { ...existing, v, t };
-    this.picksMap[id] = nextPick;
-    bus.emit("pick:changed", { id, v });
-
+  async savePicks() {
     if (this.isSelftest) return;
 
     if (this.useLocal || !this.refPicks) {
-      try {
-        localStorage.setItem("trip-picks", JSON.stringify(this.picksMap));
-      } catch (e) {
-        showSaveError();
-      }
+      this.saveLocal();
       this.schedulePush();
       return;
     }
@@ -570,11 +778,19 @@ export const store = {
     try {
       // Write the whole map: field keys like "city:홍콩" fail as update paths, and the failed write let the snapshot revert the pick
       await this.refPicks.set({ ...this.picksMap });
-      this.picksDocExists = true;
     } catch (e) {
-      console.error("store.setPick error", e);
+      console.error("store.savePicks error", e);
       showSaveError();
     }
+  },
+
+  async setPick(id, v) {
+    const t = Date.now();
+    const existing = this.picksMap[id] || {};
+    const nextPick = { ...existing, v, t };
+    this.picksMap[id] = nextPick;
+    bus.emit("pick:changed", { id, v });
+    await this.savePicks();
   },
 
   picks() {
@@ -598,19 +814,7 @@ export const store = {
     else delete next.tier;
     this.picksMap[id] = next;
     bus.emit("pick:changed", { id, v: next.v });
-    if (this.isSelftest) return;
-    if (this.useLocal || !this.refPicks) {
-      this.saveLocal();
-      this.schedulePush();
-      return;
-    }
-    try {
-      await this.refPicks.set({ ...this.picksMap });
-      this.picksDocExists = true;
-    } catch (e) {
-      console.error("store.setResearch error", e);
-      showSaveError();
-    }
+    await this.savePicks();
   },
 
   async setNote(id, text) {
@@ -618,40 +822,22 @@ export const store = {
     const existing = this.picksMap[id] || { v: "none" };
     const nextPick = { ...existing, note: text, t };
     this.picksMap[id] = nextPick;
-
-    if (this.isSelftest) return;
-
-    if (this.useLocal || !this.refPicks) {
-      try {
-        localStorage.setItem("trip-picks", JSON.stringify(this.picksMap));
-      } catch (e) {
-        showSaveError();
-      }
-      this.schedulePush();
-      return;
-    }
-
-    try {
-      // Write the whole map: field keys like "city:홍콩" fail as update paths, and the failed write let the snapshot revert the pick
-      await this.refPicks.set({ ...this.picksMap });
-      this.picksDocExists = true;
-    } catch (e) {
-      console.error("store.setNote error", e);
-      showSaveError();
-    }
+    bus.emit("note:changed", { id, text });
+    await this.savePicks();
   },
 
   getPlan() {
-    const plan = JSON.parse(JSON.stringify(this.planObj || createEmptyPlan()));
-    if (!plan.legs) plan.legs = [];
-    if (!plan.requests) plan.requests = [];
-    return plan;
+    return normalizePlan(JSON.parse(JSON.stringify(this.planObj || createEmptyPlan())));
   },
 
-  async setPlan(plan) {
-    const p = JSON.parse(JSON.stringify(plan || createEmptyPlan()));
-    if (!p.legs) p.legs = [];
-    if (!p.requests) p.requests = [];
+  async setPlan(plan, opts) {
+    if (!opts?.noUndo && this.planObj) {
+      this.undoStack.push(JSON.stringify(this.planObj));
+      if (this.undoStack.length > 10) {
+        this.undoStack.splice(0, this.undoStack.length - 10);
+      }
+    }
+    const p = normalizePlan(JSON.parse(JSON.stringify(plan || createEmptyPlan())));
     syncLegs(p);
     this.planObj = p;
     bus.emit("plan:changed", { plan: this.planObj });
@@ -667,11 +853,21 @@ export const store = {
 
     try {
       await this.refPlan.set(this.planObj);
-      this.planDocExists = true;
     } catch (e) {
       console.error("store.setPlan error", e);
       showSaveError();
     }
+  },
+
+  canUndo() {
+    return this.undoStack.length > 0;
+  },
+
+  async undoPlan() {
+    if (this.undoStack.length === 0) return false;
+    const item = this.undoStack.pop();
+    await this.setPlan(JSON.parse(item), { noUndo: true });
+    return true;
   },
 
   async addStop(cityId) {
@@ -687,12 +883,13 @@ export const store = {
       prevStop.leg.fromCityId = prevStop.cityId;
       prevStop.leg.toCityId = cityId;
     }
+    const familyStop = data.familyStop(cityId);
     stops.push({
       key,
       cityId,
-      nights: 1,
+      nights: familyStop ? familyStop.nights : 1,
       note: "",
-      excludeBudget: false,
+      excludeBudget: Boolean(familyStop),
       leg: {
         mode: null,
         hours: null,
@@ -703,17 +900,25 @@ export const store = {
     });
     plan.stops = stops;
     await this.setPlan(plan);
+    const name = data.cityById(cityId)?.city || String(cityId || "").replace(/^city:/, "");
+    const n = stops.length;
+    toast(name + " · 일정 " + n + "번에 넣었습니다", { label: "되돌리기", run: () => store.undoPlan() });
     return key;
   }
 };
 
 // --- Data (contract §6) ---
+const loadFailures = [];
 async function fetchJsonSafe(url, defaultVal) {
   try {
     const res = await fetch(url);
-    if (!res.ok) return defaultVal;
+    if (!res.ok) {
+      if (!String(url).startsWith("vbasemaps/")) loadFailures.push(url);
+      return defaultVal;
+    }
     return await res.json();
   } catch (e) {
+    if (!String(url).startsWith("vbasemaps/")) loadFailures.push(url);
     return defaultVal;
   }
 }
@@ -723,23 +928,28 @@ export const data = {
   spots: [],
   rates: null,
   constraints: null,
+  loadFailures: [],
   cityById(id) {
     return null;
   },
   spotsOfCity(cityId) {
     return [];
   },
+  // Family days (Nha Trang, Da Lat, Cam Ranh) have default nights and stay out of the budget
+  familyStop(cityId) {
+    const name = String(cityId || "").replace(/^city:/, "");
+    return (this.constraints?.familyStops || []).find((f) => f.city === name) || null;
+  },
 
   async load() {
+    loadFailures.length = 0;
     const defaultConstraints = {
-      startDate: "2026-12-13",
-      chinaEntry: "2026-12-18",
-      chinaExitBy: "2027-01-17",
-      chinaMaxDays: 30,
-      nhaTrangArrive: "2027-01-25",
-      familyNights: 6,
-      returnDate: "2027-02-20",
-      budgetKRW: 4000000
+      startDate: DEFAULT_START_DATE,
+      familyArrive: "2027-01-18",
+      familyDepart: "2027-01-23",
+      familyStops: [],
+      returnDate: "2027-02-26",
+      budgetKRW: 2500000
     };
     const defaultRates = {
       asOf: "",
@@ -812,11 +1022,6 @@ export const data = {
         }
       }
     }
-    if (false) {
-      if (false) {
-        // superseded by array/object merge above
-      }
-    }
 
     const cities = [];
     const citiesByIdMap = new Map();
@@ -882,52 +1087,28 @@ export const data = {
     this.spots = spots;
     this.cityById = (id) => citiesByIdMap.get(id) || null;
     this.spotsOfCity = (cityId) => spotsByCityMap.get(cityId) || [];
+    this.loadFailures = [...loadFailures];
+    if (loadFailures.length > 0) {
+      recordBannerError(`데이터 파일 ${loadFailures.length}개를 받지 못했습니다. 새로 고침하세요`);
+    }
   }
 };
 
 // --- Boot (contract §4, §8) ---
 function recordBannerError(message) {
-  const slot = document.getElementById("banner-slot");
-  if (!slot) return;
-  const div = document.createElement("div");
-  div.className = "banner error";
-  div.textContent = message;
-  slot.appendChild(div);
-  setTimeout(() => {
-    div.remove();
-  }, 4000);
+  enqueueBanner({
+    kind: "error",
+    text: String(message ?? ""),
+    action: null,
+    timeoutMs: 0
+  });
 }
 
 export async function boot() {
-  store.init();
-  await Promise.all([data.load(), store.ready]);
-
-  const progressEl = document.getElementById("progress-bar");
-  if (progressEl) progressEl.innerHTML = "";
-
   const modules = { map: {}, browse: {}, plan: {} };
-  const moduleConfigs = [
-    { name: "map", path: "./map.js", selector: "#pane-map" },
-    { name: "browse", path: "./browse.js", selector: "#pane-browse" },
-    { name: "plan", path: "./plan.js", selector: "#pane-plan" }
-  ];
+  let activeMobilePane = "map";
 
-  for (const mc of moduleConfigs) {
-    try {
-      const mod = await import(mc.path);
-      const paneEl = document.querySelector(mc.selector);
-      const ctx = { bus, store, data, util, nav, el: paneEl, modules };
-      if (typeof mod.init === "function") {
-        const api = mod.init(ctx);
-        modules[mc.name] = api || {};
-      }
-    } catch (err) {
-      console.error(`Failed to init module ${mc.name}:`, err);
-      recordBannerError(`모듈 오류 (${mc.name}): ${err.message || String(err)}`);
-    }
-  }
-
-  // Wire mobile tabs and pane:show
+  // Wire mobile tabs and pane:show before loading so tabs respond during boot
   const mobileTabs = document.getElementById("mobile-tabs");
   if (mobileTabs) {
     mobileTabs.addEventListener("click", (e) => {
@@ -952,6 +1133,7 @@ export async function boot() {
     if (typeof window !== "undefined" && window.innerWidth >= 900) {
       return; // on desktop does nothing
     }
+    activeMobilePane = pane;
     const paneEls = document.querySelectorAll("#pane-browse, #pane-map, #pane-plan");
     paneEls.forEach((el) => {
       if (el.id === `pane-${pane}`) {
@@ -976,9 +1158,112 @@ export async function boot() {
     }
   });
 
-  // On mobile (< 900px), default to map pane and invalidate map size
   if (typeof window !== "undefined" && window.innerWidth < 900) {
-    bus.emit("pane:show", { pane: "map" });
+    bus.emit("pane:show", { pane: activeMobilePane });
+  }
+
+  const appMainEl = document.getElementById("app-main");
+  let bootLoadingEl = document.getElementById("boot-loading");
+  if (!bootLoadingEl && appMainEl) {
+    bootLoadingEl = document.createElement("div");
+    bootLoadingEl.id = "boot-loading";
+    bootLoadingEl.className = "boot-loading";
+    bootLoadingEl.setAttribute("role", "status");
+    bootLoadingEl.setAttribute("aria-live", "polite");
+    bootLoadingEl.textContent = "여행 데이터를 불러오는 중…";
+    appMainEl.appendChild(bootLoadingEl);
+  }
+  document.body?.classList.add("is-booting");
+
+  try {
+    store.init();
+    await Promise.all([data.load(), store.ready]);
+
+    const progressEl = document.getElementById("progress-bar");
+    if (progressEl) progressEl.innerHTML = "";
+
+    const moduleConfigs = [
+      { name: "map", path: "./map.js", selector: "#pane-map" },
+      { name: "browse", path: "./browse.js", selector: "#pane-browse" },
+      { name: "plan", path: "./plan.js", selector: "#pane-plan" }
+    ];
+
+    for (const mc of moduleConfigs) {
+      try {
+        const mod = await import(mc.path);
+        const paneEl = document.querySelector(mc.selector);
+        const ctx = { bus, store, data, util, nav, el: paneEl, modules };
+        if (typeof mod.init === "function") {
+          const api = mod.init(ctx);
+          modules[mc.name] = api || {};
+        }
+      } catch (err) {
+        console.error(`Failed to init module ${mc.name}:`, err);
+        recordBannerError(`모듈 오류 (${mc.name}): ${err.message || String(err)}`);
+      }
+    }
+  } finally {
+    bootLoadingEl?.remove();
+    document.body?.classList.remove("is-booting");
+  }
+
+  if (isWebMode()) {
+    const header = document.getElementById("app-header");
+    if (header) {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.id = "sync-dot";
+      dot.className = "sync-dot is-off";
+      const drawSyncDot = () => {
+        const info = store.syncInfo();
+        let state = "off";
+        let label = "동기화 꺼짐 · 이 기기에만 저장";
+        if (info.status === "syncing") {
+          state = "syncing";
+          label = "동기화 중";
+        } else if (info.status === "ok") {
+          state = "ok";
+          label = "동기화됨";
+        } else if (info.status === "error") {
+          state = "error";
+          label = "동기화 오류: " + (info.error || "");
+        }
+        dot.className = `sync-dot is-${state}`;
+        dot.title = label;
+        dot.setAttribute("aria-label", label);
+      };
+      drawSyncDot();
+      bus.on("sync:status", drawSyncDot);
+      dot.addEventListener("click", () => {
+        const panePlanEl = document.getElementById("pane-plan");
+        if (panePlanEl?.classList.contains("is-collapsed")) {
+          document.getElementById("toggle-plan")?.click();
+        }
+        bus.emit("pane:show", { pane: "plan" });
+        modules.plan?.openSync?.();
+      });
+      header.appendChild(dot);
+    }
+  }
+
+  // On mobile (< 900px), restore active mobile pane (or default map) and invalidate map size
+  if (typeof window !== "undefined" && window.innerWidth < 900) {
+    bus.emit("pane:show", { pane: activeMobilePane });
+  }
+
+  if (typeof window !== "undefined" && !new URLSearchParams(window.location.search).has("selftest")) {
+    const m = window.location.hash.match(/^#city=([^&]+)(?:&tab=(overview|spots))?$/);
+    if (m) {
+      let cityId = "";
+      try {
+        cityId = decodeURIComponent(m[1]);
+      } catch {}
+      if (cityId && data.cityById(cityId)) {
+        const tab = m[2] || "overview";
+        bus.emit("pane:show", { pane: "browse" });
+        bus.emit("city:focus", { cityId, source: "search", tab });
+      }
+    }
   }
 
   // Desktop sidebars toggle (D5)

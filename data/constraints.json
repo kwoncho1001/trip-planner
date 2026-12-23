@@ -1,10 +1,21 @@
 {
-  "startDate": "2026-12-13",
-  "chinaEntry": "2026-12-18",
-  "chinaExitBy": "2027-01-17",
-  "chinaMaxDays": 30,
-  "nhaTrangArrive": "2027-01-25",
-  "familyNights": 6,
-  "returnDate": "2027-02-20",
-  "budgetKRW": 4000000
+  "startDate": "2027-01-11",
+  "familyArrive": "2027-01-18",
+  "familyDepart": "2027-01-23",
+  "familyStops": [
+    {
+      "city": "나트랑",
+      "nights": 2
+    },
+    {
+      "city": "달랏",
+      "nights": 2
+    },
+    {
+      "city": "껌란",
+      "nights": 1
+    }
+  ],
+  "returnDate": "2027-02-26",
+  "budgetKRW": 2500000
 }

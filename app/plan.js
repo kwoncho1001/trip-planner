@@ -1,6 +1,5 @@
 /**
  * Asia trip planner v4 - Plan pane
- * docs/plans/completed/2026-11-01_ui-i3-plan.md
  */
 
 function formatMD(isoStr) {
@@ -24,7 +23,7 @@ function computeBudgetBreakdown(plan, ctx) {
     const city = ctx.data?.cityById ? ctx.data.cityById(stop.cityId) : null;
     const cityName = city?.city || (stop.cityId || "").replace(/^city:/, "");
     const info = city?.info || null;
-    const isExcluded = Boolean(stop.excludeBudget || cityName === "나트랑" || stop.cityId === "city:나트랑");
+    const isExcluded = Boolean(stop.excludeBudget || ctx.data?.familyStop?.(stop.cityId));
 
     if (isExcluded) {
       stopRows.push({
@@ -90,82 +89,102 @@ function computeBudgetBreakdown(plan, ctx) {
   return { grandTotal: Math.round(grandTotal), stopRows };
 }
 
+function openRequest(plan, type) {
+  return (plan?.requests || []).find((r) => r && r.type === type && r.status === "open") || null;
+}
+
+const LEG_MODE_LABELS = {
+  train: "기차",
+  sleeper: "침대열차",
+  bus: "버스",
+  "night-bus": "야간버스",
+  boat: "배",
+  walk: "도보",
+  other: "기타"
+};
+
+function isOvernightMode(mode) {
+  return mode === "sleeper" || mode === "night-bus";
+}
+
+function formatLegHours(hours) {
+  if (hours == null || hours === "") return "";
+  const num = Number(hours);
+  if (!isFinite(num) || num <= 0) return "";
+  const totalMins = Math.round(num * 60);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  if (h === 0) return `${m}분`;
+  if (m === 0) return `${h}시간`;
+  return `${h}시간 ${m}분`;
+}
+
+function legSummary(leg, util) {
+  if (!leg) return "이동편 없음 · 눌러서 입력";
+  const parts = [];
+  if (leg.mode) parts.push(LEG_MODE_LABELS[leg.mode] || leg.mode);
+  const hStr = formatLegHours(leg.hours);
+  if (hStr) parts.push(hStr);
+  if (leg.cost != null && leg.cost !== "") {
+    const curr = leg.currency || "KRW";
+    if (curr === "KRW") {
+      parts.push(util.formatKRW(leg.cost));
+    } else {
+      const krw = util.toKRW ? util.toKRW(leg.cost, curr) : null;
+      parts.push(krw != null ? `${leg.cost} ${curr} (약 ${util.formatKRW(krw)})` : `${leg.cost} ${curr}`);
+    }
+  }
+  if (leg.overnight) parts.push("야간(+1일)");
+  return parts.length > 0 ? parts.join(" · ") : "이동편 없음 · 눌러서 입력";
+}
+
+function fareBetween(fromCity, toCity) {
+  const fares = fromCity?.info?.fares;
+  const toName = toCity?.city;
+  if (!Array.isArray(fares) || !toName) return null;
+  return fares.find((f) =>
+    f && f.to_city === toName && typeof f.price?.amount === "number" && Boolean(f.price?.currency)
+  ) || null;
+}
+
 export function init(ctx) {
   const { bus, store, data, util, el } = ctx;
+  const stopStore = (msg) => ({
+    getPlan: () => store.getPlan(),
+    setPlan: async (p) => {
+      await store.setPlan(p);
+      util.toast(msg, { label: "되돌리기", run: () => store.undoPlan() });
+    }
+  });
   if (!el) return {};
 
   let draggedIndex = null;
   let isRendering = false;
+  let openLegKey = null;
 
   function updateProgressBar(plan, dates, dateMap) {
     const progressEl = document.getElementById("progress-bar");
     if (!progressEl) return;
     progressEl.innerHTML = "";
 
-    const constraints = data.constraints || {
-      startDate: "2026-12-13",
-      chinaEntry: "2026-12-18",
-      chinaExitBy: "2027-01-17",
-      chinaMaxDays: 30,
-      nhaTrangArrive: "2027-01-25",
-      familyNights: 6,
-      returnDate: "2027-02-20",
-      budgetKRW: 4000000
-    };
+    const constraints = data.constraints;
+    const tripDays = util.daysBetween(constraints.startDate, constraints.returnDate) + 1;
 
     const stops = plan.stops || [];
 
-    // 1. Total days: "N일 / 70일" (D1: calendar days from start date to last departure. "0일 / 70일" with no stops)
+    // 1. Total days: "N일 / 47일" (D1: calendar days from start date to last departure. "0일 / 47일" with no stops)
     const totalDaysEl = document.createElement("span");
     totalDaysEl.className = "progress-item progress-total-days";
     let totalDays = 0;
     if (stops.length > 0 && dates.length > 0) {
-      const start = plan.startDate || constraints.startDate || "2026-12-13";
+      const start = plan.startDate || constraints.startDate;
       const lastDepart = dates[dates.length - 1].depart;
       totalDays = util.daysBetween(start, lastDepart) + 1;
     }
-    totalDaysEl.textContent = `${totalDays}일 / 70일`;
+    totalDaysEl.textContent = `${totalDays}일 / ${tripDays}일`;
     progressEl.appendChild(totalDaysEl);
 
-    // 2. China stay: 30 days max and must exit by 1/17 (2027-01-17)
-    const mainlandStops = [];
-    for (const stop of stops) {
-      const city = data.cityById ? data.cityById(stop.cityId) : null;
-      const cityName = city?.city || (stop.cityId || "").replace(/^city:/, "");
-      const isHongKong = cityName === "홍콩" || stop.cityId === "city:홍콩" || city?.region === "홍콩";
-      if (isHongKong) continue;
-      const isChina = (city?.country === "중국") ||
-        ["선전", "광저우", "주하이", "포산", "순더", "둥관", "중산", "장먼", "카이핑", "타이산", "후이저우", "차오저우", "산터우", "구이린", "양숴", "난닝", "구이양", "충칭", "청두", "쿤밍", "다리", "리장", "샹그릴라", "시솽반나", "샤먼", "푸저우", "취안저우", "우이산", "장저우", "샤푸", "룽옌", "창팅", "롄청", "난핑", "푸딩", "충우", "더화", "진장", "류아오"].some((n) => cityName.includes(n) || stop.cityId.includes(n));
-      if (isChina) {
-        const dInfo = dateMap.get(stop.key);
-        if (dInfo) {
-          mainlandStops.push({ stop, dInfo });
-        }
-      }
-    }
-
-    const chinaWarnEl = document.createElement("span");
-    chinaWarnEl.setAttribute("data-warn", "china");
-    if (mainlandStops.length === 0) {
-      chinaWarnEl.className = "progress-item progress-warn is-ok";
-      // Nothing to check yet: keep the header quiet
-      chinaWarnEl.hidden = true;
-    } else {
-      const firstArrive = mainlandStops[0].dInfo.arrive;
-      const lastDepart = mainlandStops[mainlandStops.length - 1].dInfo.depart;
-      const chinaDays = util.daysBetween(firstArrive, lastDepart);
-      const isOverDays = chinaDays > (constraints.chinaMaxDays || 30);
-      const isAfterExit = Boolean(lastDepart && lastDepart > (constraints.chinaExitBy || "2027-01-17"));
-      const isBad = isOverDays || isAfterExit;
-      chinaWarnEl.className = `progress-item progress-warn ${isBad ? "is-bad" : "is-ok"}`;
-      chinaWarnEl.textContent = `중국 본토 ${chinaDays}일 (1/17까지)`;
-      if (isBad) {
-        chinaWarnEl.title = isAfterExit ? `${formatMD(lastDepart)} 출국 — 1/17 초과` : `체류 ${chinaDays}일 — 30일 초과`;
-      }
-    }
-    progressEl.appendChild(chinaWarnEl);
-
-    // 3. Nha Trang warning: [data-warn="nhatrang"]
+    // 2. Nha Trang (family) warning: [data-warn="nhatrang"]
     const ntWarnEl = document.createElement("span");
     ntWarnEl.setAttribute("data-warn", "nhatrang");
     const ntStop = stops.find((s) => {
@@ -180,16 +199,19 @@ export function init(ctx) {
     } else {
       const dInfo = dateMap.get(ntStop.key);
       const arrive = dInfo?.arrive || "";
-      const isBad = Boolean(arrive && arrive > (constraints.nhaTrangArrive || "2027-01-25"));
-      ntWarnEl.className = `progress-item progress-warn ${isBad ? "is-bad" : "is-ok"}`;
-      ntWarnEl.textContent = `나트랑 도착 ${formatMD(arrive)} (1/25 고정)`;
+      const isBad = Boolean(arrive && arrive > (constraints.familyArrive));
+      const left = util.daysBetween(arrive, constraints.familyArrive);
+      ntWarnEl.className = `progress-item progress-warn ${isBad ? "is-bad" : "is-ok"}${!isBad && left > 0 ? " is-early" : ""}`;
+      ntWarnEl.textContent = !isBad && left > 0
+        ? `나트랑 도착 ${formatMD(arrive)} (${formatMD(constraints.familyArrive)} 고정) · ${left}일 남음`
+        : `나트랑 도착 ${formatMD(arrive)} (${formatMD(constraints.familyArrive)} 고정)`;
       if (isBad) {
-        ntWarnEl.title = `${formatMD(arrive)} 도착 — 1/25 초과`;
+        ntWarnEl.title = `${formatMD(arrive)} 도착 — ${formatMD(constraints.familyArrive)} 초과`;
       }
     }
     progressEl.appendChild(ntWarnEl);
 
-    // 4. Return warning: [data-warn="return"]
+    // 3. Return warning: [data-warn="return"]
     const returnWarnEl = document.createElement("span");
     returnWarnEl.setAttribute("data-warn", "return");
     if (stops.length === 0 || dates.length === 0) {
@@ -198,18 +220,21 @@ export function init(ctx) {
       returnWarnEl.hidden = true;
     } else {
       const lastDepart = dates[dates.length - 1].depart;
-      const isBad = Boolean(lastDepart && lastDepart > (constraints.returnDate || "2027-02-20"));
-      returnWarnEl.className = `progress-item progress-warn ${isBad ? "is-bad" : "is-ok"}`;
-      returnWarnEl.textContent = `귀국 ${formatMD(lastDepart)} (2/20)`;
+      const isBad = Boolean(lastDepart && lastDepart > (constraints.returnDate));
+      const left = util.daysBetween(lastDepart, constraints.returnDate);
+      returnWarnEl.className = `progress-item progress-warn ${isBad ? "is-bad" : "is-ok"}${!isBad && left > 0 ? " is-early" : ""}`;
+      returnWarnEl.textContent = !isBad && left > 0
+        ? `귀국 ${formatMD(lastDepart)} (${formatMD(constraints.returnDate)}) · ${left}일 남음`
+        : `귀국 ${formatMD(lastDepart)} (${formatMD(constraints.returnDate)})`;
       if (isBad) {
-        returnWarnEl.title = `${formatMD(lastDepart)} 귀국 — 2/20 초과`;
+        returnWarnEl.title = `${formatMD(lastDepart)} 귀국 — ${formatMD(constraints.returnDate)} 초과`;
       }
     }
     progressEl.appendChild(returnWarnEl);
 
-    // 5. Budget warning: [data-warn="budget"]
+    // 4. Budget warning: [data-warn="budget"]
     const { grandTotal } = computeBudgetBreakdown(plan, ctx);
-    const budgetLimit = constraints.budgetKRW || 4000000;
+    const budgetLimit = constraints.budgetKRW;
     const budgetWarnEl = document.createElement("span");
     budgetWarnEl.setAttribute("data-warn", "budget");
     const budgetBad = grandTotal > budgetLimit;
@@ -219,6 +244,25 @@ export function init(ctx) {
       budgetWarnEl.title = `예산 초과: ${util.formatKRW(grandTotal - budgetLimit)}`;
     }
     progressEl.appendChild(budgetWarnEl);
+
+    const hasBad = Boolean(progressEl.querySelector(".progress-item.is-bad:not([hidden])"));
+    const summaryBtn = document.createElement("button");
+    summaryBtn.type = "button";
+    summaryBtn.className = `progress-item progress-summary${hasBad ? " is-bad" : ""}`;
+    summaryBtn.setAttribute("aria-expanded", String(progressEl.classList.contains("is-open")));
+    summaryBtn.setAttribute("aria-label", "일정 요약 펼치기 또는 접기");
+    if (hasBad) {
+      summaryBtn.title = "제약 조건 경고 있음 — 눌러서 자세히 보기";
+    }
+    const summaryLabel = document.createElement("span");
+    summaryLabel.className = "progress-summary-label";
+    summaryLabel.textContent = `${totalDays}일/${tripDays}일 · ${util.formatKRW(grandTotal)}/${util.formatKRW(budgetLimit)}`;
+    summaryBtn.appendChild(summaryLabel);
+    summaryBtn.addEventListener("click", () => {
+      const isOpen = progressEl.classList.toggle("is-open");
+      summaryBtn.setAttribute("aria-expanded", String(isOpen));
+    });
+    progressEl.prepend(summaryBtn);
   }
 
   // Device sync (web mode): built once and moved into each render, so a half-typed token survives re-renders
@@ -328,6 +372,8 @@ export function init(ctx) {
     if (isRendering) return;
     isRendering = true;
     try {
+      const prevElScroll = el.scrollTop;
+      const prevInnerScroll = el.querySelector(".plan-pane-inner")?.scrollTop || 0;
       el.innerHTML = "";
       const plan = store.getPlan();
       const dates = util.planDates(plan);
@@ -351,19 +397,17 @@ export function init(ctx) {
       startLabel.className = "plan-label";
       startLabel.textContent = "출발일";
       const startInput = document.createElement("input");
-      startInput.type = "text";
-      startInput.inputMode = "numeric";
-      startInput.placeholder = "YYYY-MM-DD";
+      startInput.type = "date";
       startInput.className = "plan-date-input";
-      startInput.value = plan.startDate || "2026-12-13";
+      startInput.value = plan.startDate;
       startInput.addEventListener("change", async () => {
         const val = (startInput.value || "").trim();
         const isValid = /^\d{4}-\d{2}-\d{2}$/.test(val) && !isNaN(Date.parse(val));
         if (isValid) {
           plan.startDate = val;
         } else {
-          plan.startDate = "2026-12-13";
-          startInput.value = "2026-12-13";
+          plan.startDate = data.constraints.startDate;
+          startInput.value = plan.startDate;
         }
         await store.setPlan(plan);
       });
@@ -377,6 +421,7 @@ export function init(ctx) {
 
       const addCityInput = document.createElement("input");
       addCityInput.type = "text";
+      addCityInput.inputMode = "search";
       addCityInput.className = "plan-add-city-input";
       addCityInput.placeholder = "도시 검색 후 추가...";
 
@@ -429,6 +474,17 @@ export function init(ctx) {
         dropdown.hidden = false;
       });
 
+      addCityInput.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        if (event.isComposing) return;
+        if (dropdown.hidden) return;
+        const firstItem = dropdown.querySelector(".dropdown-item:not(.is-disabled)");
+        if (firstItem) {
+          event.preventDefault();
+          firstItem.click();
+        }
+      });
+
       addCityWrapper.appendChild(addCityInput);
       addCityWrapper.appendChild(dropdown);
       headerEl.appendChild(addCityWrapper);
@@ -443,6 +499,7 @@ export function init(ctx) {
       transportBtn.textContent = "교통편 조사 요청";
       transportBtn.title = "Gemini에게 구간 교통편 조사 요청";
       transportBtn.addEventListener("click", async () => {
+        if (openRequest(store.getPlan(), "transport")) return;
         const cur = store.getPlan();
         cur.requests = cur.requests || [];
         cur.requests.push({
@@ -460,6 +517,7 @@ export function init(ctx) {
       optimizeBtn.textContent = "최적 경로 요청";
       optimizeBtn.title = "Claude에게 제약 조건 기반 최적 경로 요청";
       optimizeBtn.addEventListener("click", async () => {
+        if (openRequest(store.getPlan(), "optimize")) return;
         const cur = store.getPlan();
         cur.requests = cur.requests || [];
         cur.requests.push({
@@ -473,7 +531,52 @@ export function init(ctx) {
 
       reqRow.appendChild(transportBtn);
       reqRow.appendChild(optimizeBtn);
+      transportBtn.disabled = Boolean(openRequest(plan, "transport"));
+      optimizeBtn.disabled = Boolean(openRequest(plan, "optimize"));
       headerEl.appendChild(reqRow);
+
+      const openTransport = openRequest(plan, "transport");
+      const openOptimize = openRequest(plan, "optimize");
+      const reqStatusEl = document.createElement("div");
+      reqStatusEl.className = "plan-request-status";
+      if (!openTransport && !openOptimize) {
+        reqStatusEl.hidden = true;
+      } else {
+        if (openTransport) {
+          const line = document.createElement("div");
+          const md = openTransport.at ? formatMD(openTransport.at.slice(0, 10)) : "";
+          line.textContent = md ? `교통편 조사 요청됨 · ${md}` : "교통편 조사 요청됨";
+          reqStatusEl.appendChild(line);
+        }
+        if (openOptimize) {
+          const line = document.createElement("div");
+          const md = openOptimize.at ? formatMD(openOptimize.at.slice(0, 10)) : "";
+          line.textContent = md ? `최적 경로 요청됨 · ${md}` : "최적 경로 요청됨";
+          reqStatusEl.appendChild(line);
+        }
+        const syncLine = document.createElement("div");
+        const syncEnabled = Boolean(store.syncInfo && store.syncInfo().enabled);
+        syncLine.textContent = syncEnabled
+          ? "Claude 채팅에서 '요청 확인'이라고 말하면 처리합니다."
+          : "동기화가 꺼져 있어 Claude가 이 요청을 볼 수 없습니다. 아래 '기기 간 동기화'를 켜세요.";
+        reqStatusEl.appendChild(syncLine);
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "btn btn-sm btn-request-cancel";
+        cancelBtn.textContent = "요청 취소";
+        cancelBtn.addEventListener("click", async () => {
+          const cur = store.getPlan();
+          for (const r of cur.requests || []) {
+            if (r && r.status === "open") {
+              r.status = "cancelled";
+            }
+          }
+          await store.setPlan(cur);
+        });
+        reqStatusEl.appendChild(cancelBtn);
+      }
+      headerEl.appendChild(reqStatusEl);
 
       container.appendChild(headerEl);
 
@@ -484,7 +587,58 @@ export function init(ctx) {
     if (!plan.stops || plan.stops.length === 0) {
       const emptyDiv = document.createElement("div");
       emptyDiv.className = "empty-state";
-      emptyDiv.textContent = "경로가 비어 있습니다";
+
+      const guideEl = document.createElement("div");
+      guideEl.className = "plan-empty-guide";
+      for (const stepText of [
+        "① 둘러보기에서 ♥로 도시를 고릅니다",
+        "② 도시의 '경로에 추가'를 누릅니다",
+        "③ 여기서 박수와 이동편을 정합니다"
+      ]) {
+        const p = document.createElement("p");
+        p.className = "plan-empty-step";
+        p.textContent = stepText;
+        guideEl.appendChild(p);
+      }
+      emptyDiv.appendChild(guideEl);
+
+      const frameBtn = document.createElement("button");
+      frameBtn.type = "button";
+      frameBtn.className = "btn btn-primary btn-plan-frame";
+      frameBtn.textContent = `가족 일정 넣기 (${data.constraints.familyStops.map((f) => `${f.city} ${f.nights}박`).join(" · ")})`;
+      frameBtn.addEventListener("click", async () => {
+        for (const f of data.constraints.familyStops) await store.addStop(`city:${f.city}`);
+      });
+      emptyDiv.appendChild(frameBtn);
+
+      const likedCities = (data.cities || []).filter((c) => store.getPick(c.id) === "like");
+      if (likedCities.length > 0) {
+        const likedWrap = document.createElement("div");
+        likedWrap.className = "plan-liked-cities";
+        likedWrap.setAttribute("data-liked-cities", "");
+
+        const likedTitle = document.createElement("div");
+        likedTitle.className = "plan-liked-title";
+        likedTitle.textContent = "끌림 도시에서 바로 추가";
+        likedWrap.appendChild(likedTitle);
+
+        const likedList = document.createElement("div");
+        likedList.className = "plan-liked-list";
+        for (const c of likedCities) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn btn-sm btn-liked-quick-add";
+          btn.setAttribute("data-city-id", c.id);
+          btn.textContent = `+ ${c.city}`;
+          btn.addEventListener("click", async () => {
+            await store.addStop(c.id);
+          });
+          likedList.appendChild(btn);
+        }
+        likedWrap.appendChild(likedList);
+        emptyDiv.appendChild(likedWrap);
+      }
+
       stopsListEl.appendChild(emptyDiv);
     } else {
       plan.stops.forEach((stop, i) => {
@@ -492,8 +646,7 @@ export function init(ctx) {
       const cityName = city?.city || (stop.cityId || "").replace(/^city:/, "");
       const dateInfo = dateMap.get(stop.key) || { arrive: "", depart: "" };
 
-      const isNhaTrang = cityName === "나트랑" || stop.cityId === "city:나트랑";
-      const isExcludeBudget = Boolean(stop.excludeBudget || isNhaTrang);
+      const isExcludeBudget = Boolean(stop.excludeBudget || data.familyStop(stop.cityId));
 
       const stopRow = document.createElement("div");
       stopRow.className = "plan-stop-row";
@@ -519,6 +672,7 @@ export function init(ctx) {
       });
 
       stopRow.addEventListener("drop", async (e) => {
+        const store = stopStore("순서를 바꿨습니다");
         e.preventDefault();
         stopRow.classList.remove("drag-over");
         const fromIdx = draggedIndex != null ? draggedIndex : parseInt(e.dataTransfer.getData("text/plain"), 10);
@@ -584,6 +738,7 @@ export function init(ctx) {
       moveUpBtn.title = "위로 이동";
       if (i === 0) moveUpBtn.disabled = true;
       moveUpBtn.addEventListener("click", async (e) => {
+        const store = stopStore("순서를 바꿨습니다");
         e.stopPropagation();
         const currentPlan = store.getPlan();
         const stops = currentPlan.stops || [];
@@ -603,6 +758,7 @@ export function init(ctx) {
       moveDownBtn.title = "아래로 이동";
       if (i === plan.stops.length - 1) moveDownBtn.disabled = true;
       moveDownBtn.addEventListener("click", async (e) => {
+        const store = stopStore("순서를 바꿨습니다");
         e.stopPropagation();
         const currentPlan = store.getPlan();
         const stops = currentPlan.stops || [];
@@ -620,7 +776,25 @@ export function init(ctx) {
       delBtn.setAttribute("data-action", "delete");
       delBtn.textContent = "삭제";
       delBtn.title = "정류장 삭제";
+      delBtn.setAttribute("aria-label", `${cityName} 삭제`);
       delBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        if (delBtn.dataset.confirm !== "1") {
+          delBtn.dataset.confirm = "1";
+          delBtn.classList.add("is-confirm");
+          delBtn.textContent = "삭제 확인";
+          delBtn.setAttribute("aria-label", `${cityName} 삭제 확인`);
+          clearTimeout(delBtn._confirmTimer);
+          delBtn._confirmTimer = setTimeout(() => {
+            delete delBtn.dataset.confirm;
+            delBtn.classList.remove("is-confirm");
+            delBtn.textContent = "삭제";
+            delBtn.setAttribute("aria-label", `${cityName} 삭제`);
+          }, 3000);
+          return;
+        }
+        clearTimeout(delBtn._confirmTimer);
+        const store = stopStore("정류지를 지웠습니다");
         e.stopPropagation();
         const currentPlan = store.getPlan();
         const stops = currentPlan.stops || [];
@@ -682,6 +856,7 @@ export function init(ctx) {
 
       const nightsInput = document.createElement("input");
       nightsInput.type = "number";
+      nightsInput.inputMode = "numeric";
       nightsInput.className = "nights-input";
       nightsInput.min = "0";
       nightsInput.max = "30";
@@ -721,7 +896,11 @@ export function init(ctx) {
 
       details.appendChild(stepper);
 
+      stopRow.appendChild(details);
+
       // Stop note input (B5-13)
+      const noteRow = document.createElement("div");
+      noteRow.className = "stop-note-row";
       const noteInput = document.createElement("input");
       noteInput.type = "text";
       noteInput.className = "stop-note-input";
@@ -735,9 +914,8 @@ export function init(ctx) {
           await store.setPlan(curPlan);
         }
       });
-      details.appendChild(noteInput);
-
-      stopRow.appendChild(details);
+      noteRow.appendChild(noteInput);
+      stopRow.appendChild(noteRow);
 
       // Liked spots under each stop (D6, D7)
       const citySpots = (data.spotsOfCity ? data.spotsOfCity(stop.cityId) : []) || [];
@@ -829,6 +1007,16 @@ export function init(ctx) {
         const legEl = document.createElement("div");
         legEl.className = "plan-leg-editor";
 
+        // Researched options (D5, D7, B5-10)
+        const legOptions = (stop.leg && Array.isArray(stop.leg.options) && stop.leg.options.length > 0)
+          ? stop.leg.options
+          : ((plan.legs || []).find((l) =>
+              (l.fromCityId === stop.cityId || l.fromCityId === stop.cityId.replace(/^city:/, "")) &&
+              (l.toCityId === nextStop.cityId || l.toCityId === nextStop.cityId.replace(/^city:/, ""))
+            )?.options || []);
+        const fare = fareBetween(city, nextCity);
+        const isLegEmpty = !leg.mode && (leg.hours == null || leg.hours === "") && (leg.cost == null || leg.cost === "");
+
         const legTop = document.createElement("div");
         legTop.className = "leg-top-row";
 
@@ -841,10 +1029,63 @@ export function init(ctx) {
 
         legTop.appendChild(lineDeco);
         if (distKm > 0) legTop.appendChild(distSpan);
+        if (distKm > 800 && !leg.mode && legOptions.length === 0 && !fare) {
+          const farNote = document.createElement("span");
+          farNote.className = "leg-far-note";
+          const diffCountry = Boolean(city?.country && nextCity?.country && city.country !== nextCity.country);
+          farNote.textContent = diffCountry
+            ? "직행 미확인 · 국경 환승·중간 도시 필요 가능"
+            : "직행 미확인 · 중간 도시가 필요할 수 있음";
+          legTop.appendChild(farNote);
+        }
         legEl.appendChild(legTop);
+
+        const isLegOpen = openLegKey === stopKey;
+        const legSummaryBtn = document.createElement("button");
+        legSummaryBtn.type = "button";
+        legSummaryBtn.className = "leg-summary";
+        legSummaryBtn.setAttribute("aria-expanded", String(isLegOpen));
+        const legSummaryText = document.createElement("span");
+        legSummaryText.className = "leg-summary-text";
+        legSummaryText.textContent = legSummary(leg, util);
+        const legSummaryCaret = document.createElement("span");
+        legSummaryCaret.className = "leg-summary-caret";
+        legSummaryCaret.textContent = isLegOpen ? "▴" : "▾";
+        legSummaryBtn.appendChild(legSummaryText);
+        legSummaryBtn.appendChild(legSummaryCaret);
+        legSummaryBtn.addEventListener("click", () => {
+          openLegKey = openLegKey === stopKey ? null : stopKey;
+          render();
+        });
+        legEl.appendChild(legSummaryBtn);
+
+        if (fare && isLegEmpty) {
+          const fareFillBtn = document.createElement("button");
+          fareFillBtn.type = "button";
+          fareFillBtn.className = "btn btn-sm btn-leg-fill";
+          fareFillBtn.textContent = `조사값 채우기: ${fare.train} · 약 ${fare.price.amount} ${fare.price.currency}`;
+          fareFillBtn.addEventListener("click", async () => {
+            const currentPlan = store.getPlan();
+            const targetStop = (currentPlan.stops || []).find((s) => s.key === stopKey);
+            if (targetStop) {
+              const isSleeper = Boolean(fare.train && String(fare.train).includes("침대"));
+              targetStop.leg = targetStop.leg || {};
+              targetStop.leg.mode = isSleeper ? "sleeper" : "train";
+              targetStop.leg.overnight = isSleeper;
+              targetStop.leg.hours = typeof fare.hours === "number" ? fare.hours : (fare.hours ?? null);
+              targetStop.leg.cost = fare.price.amount;
+              targetStop.leg.currency = fare.price.currency;
+              targetStop.leg.fromCityId = targetStop.cityId;
+              targetStop.leg.toCityId = nextStop.cityId;
+              await store.setPlan(currentPlan);
+            }
+          });
+          legEl.appendChild(fareFillBtn);
+        }
 
         const legInputs = document.createElement("div");
         legInputs.className = "leg-inputs-grid";
+        legInputs.hidden = openLegKey !== stopKey;
 
         // Mode select: 기차, 침대열차, 버스, 야간버스, 배, 도보, 기타
         const modeSelect = document.createElement("select");
@@ -863,6 +1104,7 @@ export function init(ctx) {
           const o = document.createElement("option");
           o.value = opt.val;
           o.textContent = opt.label;
+          modeSelect.appendChild(o);
           if (leg.mode === opt.val || leg.mode === opt.label) {
             o.selected = true;
           }
@@ -872,7 +1114,14 @@ export function init(ctx) {
           const targetStop = (currentPlan.stops || []).find((s) => s.key === stopKey);
           if (targetStop) {
             targetStop.leg = targetStop.leg || {};
-            targetStop.leg.mode = modeSelect.value || null;
+            const prevMode = targetStop.leg.mode;
+            const nextMode = modeSelect.value || null;
+            targetStop.leg.mode = nextMode;
+            if (isOvernightMode(nextMode)) {
+              targetStop.leg.overnight = true;
+            } else if (isOvernightMode(prevMode)) {
+              targetStop.leg.overnight = false;
+            }
             targetStop.leg.fromCityId = targetStop.cityId;
             targetStop.leg.toCityId = nextStop.cityId;
             await store.setPlan(currentPlan);
@@ -883,10 +1132,11 @@ export function init(ctx) {
         // Hours input
         const hoursInput = document.createElement("input");
         hoursInput.type = "number";
+        hoursInput.inputMode = "decimal";
         hoursInput.className = "leg-hours-input";
         hoursInput.min = "0";
         hoursInput.step = "0.5";
-        hoursInput.placeholder = "시간(h)";
+        hoursInput.placeholder = "시간";
         hoursInput.value = leg.hours != null ? String(leg.hours) : "";
         hoursInput.addEventListener("change", async () => {
           const currentPlan = store.getPlan();
@@ -904,6 +1154,7 @@ export function init(ctx) {
         // Cost input
         const costInput = document.createElement("input");
         costInput.type = "number";
+        costInput.inputMode = "decimal";
         costInput.className = "leg-cost-input";
         costInput.min = "0";
         costInput.placeholder = "비용";
@@ -929,6 +1180,7 @@ export function init(ctx) {
           const o = document.createElement("option");
           o.value = c;
           o.textContent = c;
+          currSelect.appendChild(o);
           if ((leg.currency || "KRW") === c) {
             o.selected = true;
           }
@@ -965,18 +1217,10 @@ export function init(ctx) {
           }
         });
         overnightLabel.appendChild(overnightCheckbox);
-        overnightLabel.appendChild(document.createTextNode(" 야간 이동"));
+        overnightLabel.appendChild(document.createTextNode(" 야간 이동 (다음 날 도착 · 숙박 1박 절감)"));
         legInputs.appendChild(overnightLabel);
 
         legEl.appendChild(legInputs);
-
-        // Researched options (D5, D7, B5-10)
-        const legOptions = (stop.leg && Array.isArray(stop.leg.options) && stop.leg.options.length > 0)
-          ? stop.leg.options
-          : ((plan.legs || []).find((l) =>
-              (l.fromCityId === stop.cityId || l.fromCityId === stop.cityId.replace(/^city:/, "")) &&
-              (l.toCityId === nextStop.cityId || l.toCityId === nextStop.cityId.replace(/^city:/, ""))
-            )?.options || []);
 
         if (legOptions && legOptions.length > 0) {
           const optionsContainer = document.createElement("div");
@@ -1016,6 +1260,7 @@ export function init(ctx) {
                 if (opt.cost != null) curStop.leg.cost = opt.cost;
                 if (opt.currency != null) curStop.leg.currency = opt.currency;
                 if (opt.overnight != null) curStop.leg.overnight = opt.overnight;
+                else if (isOvernightMode(opt.mode)) curStop.leg.overnight = true;
                 curStop.leg.fromCityId = curStop.cityId;
                 curStop.leg.toCityId = nextStop.cityId;
               }
@@ -1049,7 +1294,7 @@ export function init(ctx) {
   budgetSection.className = "plan-budget-section";
 
   const { grandTotal } = computeBudgetBreakdown(plan, ctx);
-  const budgetLimit = plan.budget?.limitKRW || (data.constraints && data.constraints.budgetKRW) || 4000000;
+  const budgetLimit = plan.budget?.limitKRW || data.constraints.budgetKRW;
 
   const budgetTotalEl = document.createElement("div");
   budgetTotalEl.className = "budget-total";
@@ -1074,6 +1319,7 @@ export function init(ctx) {
   miscLabel.textContent = "하루 기타 경비 ";
   const miscInput = document.createElement("input");
   miscInput.type = "number";
+  miscInput.inputMode = "numeric";
   miscInput.className = "budget-input daily-misc";
   miscInput.min = "0";
   miscInput.step = "1000";
@@ -1092,6 +1338,7 @@ export function init(ctx) {
   mealsLabel.textContent = "하루 식사 ";
   const mealsInput = document.createElement("input");
   mealsInput.type = "number";
+  mealsInput.inputMode = "numeric";
   mealsInput.className = "budget-input meals-per-day";
   mealsInput.min = "1";
   mealsInput.max = "10";
@@ -1110,6 +1357,7 @@ export function init(ctx) {
   limitLabel.textContent = "총 예산 한도 ";
   const limitInput = document.createElement("input");
   limitInput.type = "number";
+  limitInput.inputMode = "numeric";
   limitInput.className = "budget-input budget-limit-input";
   limitInput.min = "1000000";
   limitInput.step = "100000";
@@ -1117,7 +1365,7 @@ export function init(ctx) {
   limitInput.addEventListener("change", async () => {
     const currentPlan = store.getPlan();
     currentPlan.budget = currentPlan.budget || {};
-    currentPlan.budget.limitKRW = Math.max(0, parseInt(limitInput.value, 10) || 4000000);
+    currentPlan.budget.limitKRW = Math.max(0, parseInt(limitInput.value, 10) || data.constraints.budgetKRW);
     await store.setPlan(currentPlan);
   });
   limitLabel.appendChild(limitInput);
@@ -1185,37 +1433,31 @@ export function init(ctx) {
       const dataObj = JSON.parse(text);
       const targetPlan = dataObj.plan || (dataObj.stops ? dataObj : null);
       if (!targetPlan || (targetPlan.version !== 1 && dataObj.version !== 1)) {
-        alert("유효하지 않은 데이터 파일입니다 (version 1 필요).");
+        util.toast("유효하지 않은 데이터 파일입니다 (version 1 필요).");
         return;
       }
-      if (confirm("데이터를 가져오시겠습니까? 현재 선택과 계획이 대체됩니다.")) {
-        await store.setPlan(targetPlan);
-        if (dataObj.picks) {
-          if (store.picksMap) {
-            for (const key of Object.keys(store.picksMap)) {
-              delete store.picksMap[key];
-            }
-          }
-          if (store.setPick) {
-            for (const [k, v] of Object.entries(dataObj.picks)) {
-              const val = v && typeof v === "object" ? v.v : v;
-              await store.setPick(k, val);
-              if (v && typeof v === "object" && v.note && store.setNote) {
-                await store.setNote(k, v.note);
-              }
-            }
-          }
-        }
-        alert(`가져왔습니다: 선택 ${Object.keys(dataObj.picks || {}).length}개, 일정 ${(targetPlan.stops || []).length}곳`);
+      if (confirm("가져온 데이터를 지금 데이터와 합칩니다. 같은 항목은 더 최근 것이 남습니다. 일정은 가져온 것으로 바뀌고 지금 일정은 '이전 일정 되살리기'에 남습니다. 계속할까요?")) {
+        const r = await store.importData(dataObj);
+        util.toast(`가져왔습니다: 선택 ${r.picks}개, 일정 ${r.stops}곳`);
       }
     } catch (err) {
-      alert("파일을 불러오는 중 오류가 발생했습니다: " + (err.message || String(err)));
+      util.toast("파일을 불러오는 중 오류가 발생했습니다: " + (err.message || String(err)));
     } finally {
       fileInput.value = "";
     }
   });
   exportGrid.appendChild(importBtn);
   exportGrid.appendChild(fileInput);
+
+  const restoreBtn = document.createElement("button");
+  restoreBtn.type = "button";
+  restoreBtn.className = "btn btn-restore-backup";
+  restoreBtn.textContent = "이전 일정 되살리기";
+  restoreBtn.hidden = !store.getBackup || store.getBackup() === null;
+  restoreBtn.addEventListener("click", async () => {
+    await store.restoreBackup();
+  });
+  exportGrid.appendChild(restoreBtn);
 
   // 4-3. 텍스트 복사
   const textCopyBtn = document.createElement("button");
@@ -1259,7 +1501,15 @@ export function init(ctx) {
         textCopyBtn.textContent = orig;
       }, 2000);
     } catch (e) {
-      prompt("아래 텍스트를 복사하세요:", fullText);
+      const prevTa = exportGrid.querySelector(".copy-fallback");
+      if (prevTa) prevTa.remove();
+      const ta = document.createElement("textarea");
+      ta.className = "copy-fallback";
+      ta.readOnly = true;
+      ta.value = fullText;
+      textCopyBtn.after(ta);
+      ta.select();
+      util.toast("자동 복사가 안 됩니다. 아래 글을 길게 눌러 복사하세요");
     }
   });
   exportGrid.appendChild(textCopyBtn);
@@ -1393,18 +1643,18 @@ export function init(ctx) {
     // Title
     g.fillStyle = "#EDEDED";
     g.font = "bold 32px sans-serif";
-    g.fillText("육로 아시아 일주 일정표", 48, 64);
+    g.fillText("육로 동남아 일주 일정표", 48, 64);
 
     // Subtitle
     const { grandTotal: currentTotal } = computeBudgetBreakdown(currentPlan, ctx);
     let totalDaysCount = 0;
     if (stops.length > 0 && currentDates.length > 0) {
-      totalDaysCount = util.daysBetween(currentPlan.startDate || "2026-12-13", currentDates[currentDates.length - 1].depart) + 1;
+      totalDaysCount = util.daysBetween(currentPlan.startDate, currentDates[currentDates.length - 1].depart) + 1;
     }
     g.fillStyle = "#A0A0A0";
     g.font = "18px sans-serif";
     g.fillText(
-      `출발: ${currentPlan.startDate || "2026-12-13"} · 총 ${totalDaysCount}일 · ${stops.length}개 도시 · 예산 ${util.formatKRW(currentTotal)}`,
+      `출발: ${currentPlan.startDate} · 총 ${totalDaysCount}일 · ${stops.length}개 도시 · 예산 ${util.formatKRW(currentTotal)}`,
       48,
       106
     );
@@ -1476,6 +1726,8 @@ export function init(ctx) {
   container.appendChild(exportSection);
   if (store.syncInfo) container.appendChild(syncSection());
     el.appendChild(container);
+    el.scrollTop = prevElScroll;
+    container.scrollTop = prevInnerScroll;
     } finally {
       isRendering = false;
     }
@@ -1490,12 +1742,36 @@ export function init(ctx) {
     }
   });
 
+  let renderWaiting = false;
+  let renderRaf = 0;
+  function scheduleRender() {
+    if (renderRaf) return;
+    renderRaf = requestAnimationFrame(() => {
+      renderRaf = 0;
+      render();
+    });
+  }
+
+  el.addEventListener("focusout", (e) => {
+    if (e.relatedTarget && el.contains(e.relatedTarget)) return;
+    if (renderWaiting) {
+      renderWaiting = false;
+      scheduleRender();
+    }
+  });
+
   // Subscribe to store plan changes
   bus.on("plan:changed", () => {
     render();
   });
 
   bus.on("pick:changed", () => {
+    const active = document.activeElement;
+    if (active && el.contains(active) && (active.tagName === "INPUT" || active.tagName === "SELECT" || active.tagName === "TEXTAREA")) {
+      renderWaiting = true;
+      return;
+    }
+    const render = scheduleRender;
     render();
   });
 
@@ -1516,5 +1792,19 @@ export function init(ctx) {
   });
 
   render();
-  return { render };
+  function openSync() {
+    let sec = el.querySelector(".plan-sync-section");
+    if (!sec && store.syncInfo) {
+      sec = syncSection();
+      const container = el.querySelector(".plan-pane-inner") || el;
+      container.appendChild(sec);
+    }
+    if (!sec) return;
+    const det = sec.querySelector("details");
+    if (det) det.open = true;
+    sec.scrollIntoView({ behavior: "instant", block: "start" });
+    requestAnimationFrame(() => sec.scrollIntoView({ behavior: "instant", block: "start" }));
+  }
+
+  return { render, openSync };
 }

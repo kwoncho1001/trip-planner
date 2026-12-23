@@ -1,1 +1,5 @@
-["cities/hksz.json","cities/vn.json","cities/cn-1.json","cities/cn-2.json","cities/cn-3.json","cities/sea.json","cities/th.json"]
+[
+  "cities/vn.json",
+  "cities/sea.json",
+  "cities/th.json"
+]

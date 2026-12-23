@@ -928,49 +928,5 @@
         "source": "https://online.ktmb.com.my"
       }
     ]
-  },
-  {
-    "city_id": "city:코타키나발루",
-    "fares": [
-      {
-        "from_station": "탄중아루역",
-        "to_city": "파파르",
-        "to_station": "파파르역",
-        "train": "디젤 여객열차 좌석",
-        "hours": 1,
-        "price": {
-          "amount": 1.85,
-          "currency": "MYR"
-        },
-        "price_note": "약",
-        "source": "https://railway.sabah.gov.my"
-      },
-      {
-        "from_station": "탄중아루역",
-        "to_city": "뷰포트",
-        "to_station": "뷰포트역",
-        "train": "디젤 여객열차 좌석",
-        "hours": 2,
-        "price": {
-          "amount": 4.8,
-          "currency": "MYR"
-        },
-        "price_note": "약",
-        "source": "https://railway.sabah.gov.my"
-      },
-      {
-        "from_station": "탄중아루역",
-        "to_city": "테놈",
-        "to_station": "테놈역",
-        "train": "디젤 여객열차 좌석",
-        "hours": 4,
-        "price": {
-          "amount": 7.55,
-          "currency": "MYR"
-        },
-        "price_note": "약",
-        "source": "https://railway.sabah.gov.my"
-      }
-    ]
   }
 ]

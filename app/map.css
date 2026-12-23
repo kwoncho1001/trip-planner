@@ -4,6 +4,8 @@
   width: 100%;
   height: 100%;
   min-height: 0;
+  overflow: hidden;
+  overflow: clip;
   background-color: var(--map-water);
 }
 
@@ -289,18 +291,17 @@ path.city-area {
   box-shadow: var(--shadow-card);
 }
 
-/* Satellite basemap toggle under lens control (D4) */
-#map-basemap {
+/* Satellite basemap toggle (bottom left) */
+.map-basemap-control {
   background: var(--fill);
   border: none;
   border-radius: var(--radius-md);
-  padding: 2px var(--space-1);
+  padding: 2px;
   display: inline-flex;
   align-items: center;
+  gap: 2px;
   box-shadow: var(--shadow-card);
   pointer-events: auto;
-  margin-left: var(--space-8) !important;
-  margin-top: var(--space-1) !important;
 }
 
 #map-toolbar[hidden] {
@@ -308,7 +309,7 @@ path.city-area {
 }
 
 .btn-fit-route {
-  width: 32px;
+  width: auto;
   height: 32px;
   min-height: 32px;
   display: inline-flex;
@@ -318,9 +319,11 @@ path.city-area {
   color: var(--text-primary);
   border: none;
   border-radius: var(--radius-md);
-  font: var(--text-body);
+  font: var(--text-footnote);
+  font-weight: 600;
   cursor: pointer;
-  padding: 0;
+  padding: 0 var(--space-2);
+  white-space: nowrap;
   transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 
@@ -388,7 +391,8 @@ path.city-area {
 
 /* Popups */
 .map-city-popup .leaflet-popup-content-wrapper,
-.map-spot-popup .leaflet-popup-content-wrapper {
+.map-spot-popup .leaflet-popup-content-wrapper,
+.map-transit-popup .leaflet-popup-content-wrapper {
   background: var(--bg-card);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
@@ -398,7 +402,8 @@ path.city-area {
 }
 
 .map-city-popup .leaflet-popup-content,
-.map-spot-popup .leaflet-popup-content {
+.map-spot-popup .leaflet-popup-content,
+.map-transit-popup .leaflet-popup-content {
   margin: 12px;
   line-height: 1.4;
   font-family: inherit;
@@ -406,8 +411,38 @@ path.city-area {
 }
 
 .map-city-popup .leaflet-popup-tip,
-.map-spot-popup .leaflet-popup-tip {
+.map-spot-popup .leaflet-popup-tip,
+.map-transit-popup .leaflet-popup-tip {
   background: var(--bg-card);
+}
+
+.map-city-popup .leaflet-popup-close-button,
+.map-spot-popup .leaflet-popup-close-button,
+.map-transit-popup .leaflet-popup-close-button {
+  color: var(--text-secondary);
+  top: 6px;
+  right: 6px;
+}
+
+.map-city-popup .leaflet-popup-close-button:hover,
+.map-spot-popup .leaflet-popup-close-button:hover,
+.map-transit-popup .leaflet-popup-close-button:hover {
+  color: var(--text-primary);
+}
+
+.spot-popup-photo-wrap {
+  display: block;
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+
+.spot-popup-photo {
+  display: block;
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background-color: var(--fill);
 }
 
 .popup-title {
@@ -415,8 +450,10 @@ path.city-area {
   font-weight: 600;
   letter-spacing: -0.01em;
   margin: 0 0 var(--space-1) 0;
+  padding-right: 24px;
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
@@ -455,7 +492,8 @@ path.city-area {
 
 .popup-actions {
   display: flex;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-1);
   margin-top: var(--space-2);
 }
 
@@ -482,13 +520,15 @@ path.city-area {
   transform: scale(0.97);
 }
 
-.btn-popup-action.like.active {
+.btn-popup-action.like.active,
+.btn-popup-action.like.is-active {
   background: var(--color-like);
   color: var(--on-accent);
   border-color: var(--color-like);
 }
 
-.btn-popup-action.pass.active {
+.btn-popup-action.pass.active,
+.btn-popup-action.pass.is-active {
   background: var(--color-pass);
   color: var(--on-accent);
   border-color: var(--color-pass);
@@ -564,13 +604,15 @@ path.city-area {
   }
 
   .map-city-popup .leaflet-popup-content-wrapper,
-  .map-spot-popup .leaflet-popup-content-wrapper {
+  .map-spot-popup .leaflet-popup-content-wrapper,
+  .map-transit-popup .leaflet-popup-content-wrapper {
     max-width: calc(100vw - 24px);
     box-sizing: border-box;
   }
 
   .map-city-popup .leaflet-popup-content,
-  .map-spot-popup .leaflet-popup-content {
+  .map-spot-popup .leaflet-popup-content,
+  .map-transit-popup .leaflet-popup-content {
     max-width: calc(100vw - 48px);
     box-sizing: border-box;
     margin: 12px;
@@ -590,13 +632,16 @@ path.city-area {
   }
 
   #map-lens {
-    max-width: calc(100vw - 32px);
+    margin-left: 10px !important;
+    max-width: calc(100vw - 120px);
   }
 
-  .chip-lens {
-    height: 32px;
-    min-height: 32px;
-    padding: 0 10px;
+  .chip-lens,
+  .btn-fit-route {
+    height: 44px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 12px;
     font: var(--text-footnote);
   }
 }
@@ -630,6 +675,14 @@ path.city-area {
   font: var(--text-title);
   color: var(--text-primary);
   background: var(--bg-card);
+}
+
+@media (max-width: 899px) {
+  .leaflet-container .leaflet-control-zoom.leaflet-bar a {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
 }
 
 /* Station & Bus terminal markers (D3, D4) */
@@ -710,6 +763,7 @@ path.city-area {
 }
 .transit-popup-title {
   font: var(--text-body);
+  padding-right: 24px;
   margin-bottom: var(--space-1);
 }
 .transit-popup-title strong {
@@ -760,13 +814,6 @@ path.city-area {
 .leaflet-tile.osm-base-tiles,
 .osm-base-tiles .leaflet-tile {
   filter: saturate(0.85) brightness(1.02) contrast(0.97);
-}
-
-.map-lens-sep {
-  width: 1px;
-  align-self: stretch;
-  margin: var(--space-1) 2px;
-  background: var(--border-strong);
 }
 
 /* City names like Apple Maps: dark text with a white halo, no box; liked cities keep a green pill (user, 2026-11-05) */
