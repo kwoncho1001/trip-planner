@@ -4,18 +4,31 @@ const paras=t=>(t||[]).map(x=>`<p>${esc(x)}</p>`).join(''),note=x=>x.note?`<p cl
 const alt=src=>({'burmese-map':'버마 글자가 적힌 18세기 톤부리 그림 지도','khlong-1907':'배가 오가는 방콕 운하를 담은 1907년 엽서','sathon-1946':'가운데 운하와 양옆 길이 나란한 1946년 사톤 항공 사진','silom-1967':'차가 늘어선 1967년 씰롬 거리','yaowarat-1945':'전차가 선 1945년 야오와랏 거리','moto-taxi':'번호 조끼를 입고 기다리는 오토바이 택시 기사들'}[src.split('/').pop().replace('.jpg','')]||(by[src.match(new RegExp(D.id+'-([\\w-]+)\\/'))?.[1]]?.name??''));
 /* 지도 그림판: 층 이름 목록을 주면 없는 것은 그리고 빠진 것은 지운다 */
 const layerPts=n=>{const l=D.layers[n];if(l.pin)return[[by[l.pin].lat,by[l.pin].lng]];if(l.dot)return[l.dot];const s=l.line||l.area;return typeof s==='string'?D.lines[s]:s};
-function stage(box){const m=L.map(box,{zoomControl:false,scrollWheelZoom:false,dragging:!phone(),touchZoom:true,doubleClickZoom:!phone(),zoomSnap:.25});m.attributionControl.setPrefix('');tiles(m,{raster:true});L.control.zoom({position:'topright',zoomInTitle:'확대',zoomOutTitle:'축소'}).addTo(m);m.setView([D.center.lat,D.center.lng],13);const on={};let last=null;
- const tag=(ll,t,side,c)=>L.marker(ll,{interactive:false,zIndexOffset:3000,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="tg ${side||'top'}" style="--c:${c}">${esc(t)}</span>`})});
+function stage(box){const m=L.map(box,{zoomControl:false,scrollWheelZoom:false,dragging:!phone(),touchZoom:true,doubleClickZoom:!phone(),zoomSnap:.25});m.attributionControl.setPrefix('');tiles(m,{raster:true});L.control.zoom({position:'topright',zoomInTitle:'확대',zoomOutTitle:'축소'}).addTo(m);m.setView([D.center.lat,D.center.lng],13);const on={},tags={};let last=null;
+ const tag=(n,ll,t,side,c)=>{const mk=L.marker(ll,{interactive:false,zIndexOffset:3000,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="tg ${side||'top'}" style="--c:${c}">${esc(t)}</span>`})});tags[n]={mk,ll,text:t,side:side||'top'};return mk};
+ const layoutTags=()=>{
+  const entries=Object.entries(tags);
+  if(entries.length<2){for(const [,t] of entries){const s=t.mk.getElement()?.querySelector('.tg');if(s){s.className=`tg ${t.side}`;s.style.marginLeft='';s.style.marginTop=''}}return}
+  const items=entries.map(([id,t])=>{const pt=m.latLngToContainerPoint(t.ll),s=t.mk.getElement()?.querySelector('.tg');return {id,x:pt.x,y:pt.y,w:s?.offsetWidth||Math.max(48,t.text.length*12+20),h:s?.offsetHeight||28,side:t.side}});
+  for(const r of TripLogic.resolveStoryLabels(items)){
+   const s=tags[r.id]?.mk.getElement()?.querySelector('.tg');
+   if(!s)continue;
+   s.className=`tg ${r.side}`;
+   s.style.marginLeft=r.dx?`${r.dx}px`:'';
+   s.style.marginTop=r.dy?`${r.dy}px`:'';
+  }
+ };
  const draw=n=>{const l=D.layers[n],c=COL[l.color]||COL.ink,g=L.layerGroup().addTo(m),p=layerPts(n);on[n]=g;
-  if(l.pin){const q=by[l.pin];L.marker(p[0],{title:q.name,alt:q.name,icon:photoPin(q,54)}).on('click',()=>location.hash=`#info/l/${kindOf(q)}/${q.id}`).addTo(g);tag(p[0],q.name.split('(')[0].replace('왕궁과 왓프라깨우','왕궁'),'pin',COL.ink).addTo(g)}
-  else if(l.dot){L.circleMarker(p[0],{radius:9,color:'#fff',weight:3,fillColor:c,fillOpacity:1}).addTo(g);tag(p[0],l.label,l.side||'right',c).addTo(g)}
+  if(l.pin){const q=by[l.pin];L.marker(p[0],{title:q.name,alt:q.name,icon:photoPin(q,54)}).on('click',()=>location.hash=`#info/l/${kindOf(q)}/${q.id}`).addTo(g);tag(n,p[0],q.name.split('(')[0].replace('왕궁과 왓프라깨우','왕궁'),'pin',COL.ink).addTo(g)}
+  else if(l.dot){L.circleMarker(p[0],{radius:9,color:'#fff',weight:3,fillColor:c,fillOpacity:1}).addTo(g);tag(n,p[0],l.label,l.side||'right',c).addTo(g)}
   else{if(l.area)L.polygon(p,{stroke:true,color:c,weight:2,fillColor:c,fillOpacity:.16,interactive:false}).addTo(g);else{const w=l.w||3;if(!l.dash)L.polyline(p,{color:'#fff',weight:w+4,opacity:.8,interactive:false}).addTo(g);const ln=L.polyline(p,{color:c,weight:w,dashArray:l.dash?'2 9':null,interactive:false}).addTo(g),e=ln.getElement();
     if(e&&!l.dash&&!calm()){e.setAttribute('pathLength',1);e.style.strokeDasharray='1';e.animate([{strokeDashoffset:1},{strokeDashoffset:0}],{duration:1300,delay:450,fill:'backwards',easing:'cubic-bezier(.4,0,.2,1)'}).onfinish=()=>{e.style.strokeDasharray='';e.removeAttribute('pathLength')}}
     if(l.arrow){const a=p.at(-2),b=p.at(-1),r=Math.atan2(-(b[0]-a[0])*1.03,b[1]-a[1])*180/Math.PI;L.marker(b,{interactive:false,zIndexOffset:1500,icon:L.divIcon({className:'',iconSize:[0,0],html:`<svg class="ar1" style="transform:translate(-50%,-50%) rotate(${r}deg)" width="30" height="30" viewBox="0 0 30 30"><path d="M5 3l22 12L5 27l5-12z" fill="${c}" stroke="#fff" stroke-width="2"/></svg>`})}).addTo(g)}}
-   if(l.label){const b=(l.at||l.side)==='left'?p.reduce((x,y)=>y[1]<x[1]?y:x):l.side==='right'?p.reduce((x,y)=>y[1]>x[1]?y:x):l.area?[p.reduce((s,q)=>s+q[0],0)/p.length,p.reduce((s,q)=>s+q[1],0)/p.length]:p.length===2?[(p[0][0]+p[1][0])/2,(p[0][1]+p[1][1])/2]:p[Math.floor((p.length-1)/2)];tag(b,l.label,l.side||'top',c).addTo(g)}}};
+   if(l.label){const b=(l.at||l.side)==='left'?p.reduce((x,y)=>y[1]<x[1]?y:x):l.side==='right'?p.reduce((x,y)=>y[1]>x[1]?y:x):l.area?[p.reduce((s,q)=>s+q[0],0)/p.length,p.reduce((s,q)=>s+q[1],0)/p.length]:p.length===2?[(p[0][0]+p[1][0])/2,(p[0][1]+p[1][1])/2]:p[Math.floor((p.length-1)/2)];tag(n,b,l.label,l.side||'top',c).addTo(g)}}};
  const fit=(names,jump)=>{const b=L.latLngBounds(names.flatMap(layerPts)),o={paddingTopLeft:[phone()?44:80,phone()?48:80],paddingBottomRight:[phone()?44:80,phone()?34:80],maxZoom:15.5};last=names;if(jump||calm())m.fitBounds(b,{...o,animate:false});else m.flyToBounds(b,{...o,duration:.9})};
- let first=true;const ro=new ResizeObserver(()=>{m.invalidateSize();if(last)fit(last,true)});ro.observe(box);figMaps.push(()=>{ro.disconnect();m.remove()});
- return {m,set(show,f){for(const n of Object.keys(on))if(!show.includes(n)){on[n].remove();delete on[n]}for(const n of show)if(!on[n])draw(n);fit(f||show,first);first=false},g:L.layerGroup().addTo(m)}}
+ m.on('moveend zoomend',layoutTags);
+ let first=true;const ro=new ResizeObserver(()=>{m.invalidateSize();if(last)fit(last,true);layoutTags()});ro.observe(box);figMaps.push(()=>{ro.disconnect();m.remove()});
+ return {m,set(show,f){for(const n of Object.keys(on))if(!show.includes(n)){on[n].remove();delete on[n];delete tags[n]}for(const n of show)if(!on[n])draw(n);fit(f||show,first);first=false;requestAnimationFrame(layoutTags)},g:L.layerGroup().addTo(m)}}
 /* 사진 읽기판: box(%)가 화면에 차도록 사진을 옮기고 키운다 */
 function looker(el,steps){const src=[...new Set(steps.map(s=>s.img))];el.innerHTML=src.map(u=>`<img src="${u}" alt="${esc(alt(u))}">`).join('');const im=Object.fromEntries($$('img',el).map((e,i)=>[src[i],e]));let cur=0;
  const go=(i,jump)=>{cur=i;const s=steps[i],e=im[s.img];for(const u of src)im[u].classList.toggle('on',u===s.img);if(!e.naturalWidth){e.onload=()=>go(cur,true);return}const W0=el.clientWidth,H=el.clientHeight,w=e.naturalWidth,h=e.naturalHeight,[x,y,bw,bh]=s.box||[0,0,100,100],k=(s.cover?Math.max:Math.min)(W0/(w*bw/100),H/(h*bh/100));

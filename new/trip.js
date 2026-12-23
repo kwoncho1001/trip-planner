@@ -5,12 +5,11 @@ $('#trip').hidden=false;document.body.classList.add('tr');
 const nm=c=>c==='family'?T.family.name:(T.cities[c]?.name||c);
 const pt=c=>c==='family'?T.family:T.cities[c];
 const countryOf=c=>c==='family'?'베트남':c==='home'?'한국':(T.cities[c]?.country||'');
-const latinOf=c=>c==='family'?'Nha Trang':c==='home'?'Seoul':(T.cities[c]?.latin||c);
 const ALL_CITIES=Object.values(T.cities);
 const COUNTRIES=[...new Set(ALL_CITIES.map(c=>c.country).filter(Boolean))];
 const MAJOR=new Set(['대도시','중소도시']);
 
-$('#trip').innerHTML='<div class="mw"><div class="mp map"></div></div><section class="tl" aria-label="여행 일정"></section><aside class="picker" aria-label="도시 고르기" hidden></aside>';
+$('#trip').innerHTML='<div class="mw"><div class="mp map"></div><button type="button" class="pane-tog r" data-fold="r"></button></div><section class="tl" aria-label="여행 일정"></section><aside class="picker" aria-label="도시 고르기" hidden></aside>';
 const m=L.map($('.mp'),{zoomControl:false}).setView([12,103],5);
 m.attributionControl.setPrefix('');
 tiles(m,{overview:true});
@@ -19,6 +18,9 @@ addMapToggle(m,$('.mw'));
 const gRoute=L.layerGroup().addTo(m);
 const gCand=L.layerGroup().addTo(m);
 new ResizeObserver(()=>m.invalidateSize()).observe($('.mp'));
+function applyTripFold(){const fr=getFold('tripR');$('#trip').classList.toggle('fold-r',fr);const br=$('#trip [data-fold="r"]');if(br){br.textContent=fr?'‹':'›';br.setAttribute('aria-label',fr?'여행 일정 펼치기':'여행 일정 접기');br.setAttribute('aria-expanded',String(!fr))}m.invalidateSize()}
+function setTripFold(v){setFold('tripR',v);applyTripFold()}
+applyTripFold();
 
 let pickerOpen=false,gapIdx=null,qText='',selCountry='',onlyRail=false,showSmall=false,lastTimeline=null;
 const open=new Set();
@@ -54,16 +56,12 @@ function detourText(d,hasA,hasB){
 }
 
 function legCard(r,i,toId){
- const l=r.leg,fromId=r.prev,fromC=countryOf(fromId),toC=countryOf(toId);
+ const l=r.leg,fromId=r.prev;
  const fromPt=fromId==='home'?null:pt(fromId),toPt=toId==='home'?null:pt(toId);
  const gapBtn=typeof i==='number'?`<button type="button" class="gap-add" data-gap="${i}">+ 사이에 넣기</button>`:`<button type="button" class="gap-add" data-gap="${S.stops.length}">+ 뒤에 넣기</button>`;
  if(!l){
-  const parts=[];
-  if(fromPt&&toPt)parts.push(`직선 약 ${Math.round(km(fromPt,toPt)).toLocaleString()}km`);
-  if(fromC&&toC&&fromC!==toC&&fromId!=='home'&&toId!=='home')parts.push('국경 넘음');
-  parts.push('이동편 조사 전');
-  const r2r=rome2rioUrl(latinOf(fromId),latinOf(toId));
-  return `<div class="leg"><i></i><div><span class="sub sm num">${parts.join(' · ')} · <a href="${r2r}" target="_blank" rel="noopener">Rome2rio</a></span>${gapBtn}</div><b class="num sub">미확인</b></div>`;
+  const d=fromPt&&toPt?`<span class="sub sm num">직선 약 ${Math.round(km(fromPt,toPt)).toLocaleString()}km</span>`:'';
+  return `<div class="leg"><i></i><div>${d}${gapBtn}</div></div>`;
  }
  const flt=isFlight(l)&&!/비행기/.test(l.how)?' <span class="flt">비행기</span>':'';
  const head=r.legs.length>1
@@ -191,6 +189,7 @@ $('.mp').addEventListener('click',e=>{
 
 /* 도시 고르기 패널 */
 function openPicker(atGap=null){
+ if(getFold('tripR'))setTripFold(false);
  pickerOpen=true;gapIdx=atGap;showSmall=false;
  $('.picker').hidden=false;
  $('.tl').hidden=!phone()?true:false;
@@ -266,6 +265,7 @@ const fit=p=>p.length<2?m.fitBounds(SEA_BOUNDS,{padding:[20,20]}):m.fitBounds(L.
 fit(draw());
 
 document.addEventListener('click',e=>{
+ if(e.target.closest('[data-fold="r"]')){setTripFold(!getFold('tripR'));return}
  if(e.target.closest('[data-open-picker]')){openPicker(null);return}
  const gBtn=e.target.closest('[data-gap]');
  if(gBtn){openPicker(+gBtn.dataset.gap);return}
