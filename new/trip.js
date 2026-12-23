@@ -102,7 +102,7 @@ function draw(){
  const missParts=[];
  if(missLeg)missParts.push(`이동편을 모르는 구간 ${missLeg}개`);
  if(missCity)missParts.push(`생활비를 모르는 도시 ${missCity}곳`);
- const missText=missParts.length?`${missParts.join(', ')}이 빠져 있습니다.`:'';
+ const missText=missParts.length?`${missParts.join(', ')} 값은 아직 빠져 있습니다.`:'';
  $('.hd2').textContent=`${md(START)}~${md(END)}`;
  $('.tl').innerHTML=`<div class="sum2"><div class="tot num"><div><span class="sub sm">지금까지 정한 것</span><b class="big2">약 ${won(all)}</b><span class="sub sm">예산 250만원에서 ${over?`<b class="bad">${won(all-T.budget)} 넘음</b>`:won(T.budget-all)+' 남음'}</span></div><div><span class="sub sm">도시에서 쓰는 돈</span><b>${city?won(city):'박 수 미정'}</b></div><div><span class="sub sm">도시 사이 이동·비행기</span><b>${won(move)}</b></div></div><div class="pg"><i style="width:${Math.min(100,move/T.budget*100)}%"></i><i class="b" style="width:${Math.min(100-Math.min(100,move/T.budget*100),city/T.budget*100)}%"></i></div>${un.length?`<p class="sm sub">박 수를 안 정한 ${un.map(s=>nm(s.c)).join(', ')}의 생활비는 아직 안 들어 있습니다.</p>`:''}${missText?`<p class="sm sub">${missText}</p>`:''}</div>
  ${bar(t)}<div class="sg">${t.segs.map((s,i)=>`<p class="num"><b>${t.segs.length>1?name[i]:'전체'}</b> ${md(s.from)}~${md(s.to)} · 잘 수 있는 밤 ${s.to-s.from-s.move}${s.move?` (이동 중 ${s.move}박은 뺌)`:''} · ${s.left<0?`<b class="bad">${-s.left}박 넘침</b>`:s.left?`<b>${s.left}박 남음</b>`:'<b>딱 맞음</b>'}</p>`).join('')}</div>
