@@ -48,10 +48,37 @@ function detourKm(a,b,c){
  if(b)return km(c,b);
  return 0;
 }
-function bestInsertIndex(stops,candPt,getPt){
+function routeRankOf(id,route,getCountry){
+ if(!Array.isArray(route)||!route.length)return -1;
+ if(id==='family')return route.indexOf('family');
+ const country=typeof getCountry==='function'?getCountry(id):'';
+ return country?route.indexOf(country):-1;
+}
+function bestInsertIndex(stops,candPt,getPt,opts){
  if(!stops.length)return 0;
- let bestI=stops.length,bestD=Infinity;
- for(let i=0;i<=stops.length;i++){
+ const route=opts?.route;
+ let lo=0,hi=stops.length;
+ if(Array.isArray(route)&&route.length){
+  const getCountry=opts?.getCountry||(c=>getPt(c)?.country||'');
+  const candCountry=opts?.candCountry??candPt?.country??'';
+  const candRank=candCountry?route.indexOf(candCountry):-1;
+  if(candRank>=0){
+   let lastLower=-1,firstHigher=stops.length;
+   for(let i=0;i<stops.length;i++){
+    const r=routeRankOf(stops[i].c,route,getCountry);
+    if(r>=0&&r<candRank)lastLower=i;
+    if(r>=0&&r>candRank&&firstHigher===stops.length)firstHigher=i;
+   }
+   lo=lastLower+1;
+   hi=firstHigher;
+   if(lo>hi)return lo;
+  }else{
+   const famIdx=stops.findIndex(s=>s.c==='family');
+   if(famIdx>=0)lo=famIdx+1;
+  }
+ }
+ let bestI=lo,bestD=Infinity;
+ for(let i=lo;i<=hi;i++){
   const a=i>0?getPt(stops[i-1].c):null;
   const b=i<stops.length?getPt(stops[i].c):null;
   const d=detourKm(a,b,candPt);
@@ -60,7 +87,19 @@ function bestInsertIndex(stops,candPt,getPt){
  return bestI;
 }
 function sortCandidatesForGap(candidates,a,b){
- return [...candidates].map(c=>({...c,detour:detourKm(a,b,c)})).sort((x,y)=>x.detour-y.detour);
+ const list=[...candidates].map(c=>({...c,detour:detourKm(a,b,c)}));
+ if(!list.length)return list;
+ const minD=Math.min(...list.map(x=>x.detour));
+ const kindRank=k=>k==='대도시'?0:k==='중소도시'?1:2;
+ return list.sort((x,y)=>{
+  const bx=Math.floor((x.detour-minD)/100),by=Math.floor((y.detour-minD)/100);
+  if(bx!==by)return bx-by;
+  const dx=Boolean(x.data)?0:1,dy=Boolean(y.data)?0:1;
+  if(dx!==dy)return dx-dy;
+  const kx=kindRank(x.kind),ky=kindRank(y.kind);
+  if(kx!==ky)return kx-ky;
+  return x.detour-y.detour;
+ });
 }
 function median(nums){
  const a=(nums||[]).filter(v=>typeof v==='number'&&Number.isFinite(v)&&v>0).sort((x,y)=>x-y);
@@ -101,6 +140,9 @@ function kindOf(p){return GROUP_KEY[p?.group]||KIND_MAP[p?.kind]||'etc'}
 function foldText(s){
  return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase();
 }
+function normalizeSearchText(s){
+ return foldText(String(s||'').replace(/찌/g,'치')).replace(/[\s\-·_]+/g,'');
+}
 function displayLocal(title,local){
  const t=String(title||'').trim(),l=String(local||'').trim();
  if(!l)return '';
@@ -108,25 +150,61 @@ function displayLocal(title,local){
  return l;
 }
 function matchesPlaceQuery(p,query,extra){
- const q=foldText(String(query||'').trim()).replace(/\s+/g,'');
+ const q=normalizeSearchText(String(query||'').trim());
  if(!q)return true;
  const rentShort=kindOf(p)==='rent'?shortShop(p?.name||''):'';
- const hay=foldText([p?.name,rentShort,extra,p?.local,p?.kind,p?.dish,p?.area,p?.why].filter(Boolean).join(' ')).replace(/\s+/g,'');
+ const hay=normalizeSearchText([p?.name,rentShort,extra,p?.local,p?.kind,p?.dish,p?.area,p?.why].filter(Boolean).join(' '));
  return hay.includes(q);
 }
 function matchesCityQuery(c,query){
- const q=foldText(String(query||'').trim()).replace(/\s+/g,'');
+ const q=normalizeSearchText(String(query||'').trim());
  if(!q)return true;
- const hay=foldText([c?.name,c?.alias,c?.latin,c?.country,c?.region,...(c?.knownFor||[])].filter(Boolean).join(' ')).replace(/\s+/g,'');
+ const hay=normalizeSearchText([c?.name,c?.alias,c?.latin,c?.country,c?.region,...(c?.knownFor||[])].filter(Boolean).join(' '));
  return hay.includes(q);
 }
-function insertCityInStops(stops,id,getPt,atIdx){
+function insertCityInStops(stops,id,getPt,atIdx,opts){
  const list=(stops||[]).map(s=>({...s}));
  if(!id||list.some(s=>s.c===id))return {stops:list,inserted:false,idx:-1};
- const idx=atIdx!==null&&atIdx!==undefined?atIdx:bestInsertIndex(list,getPt(id),getPt);
+ const insOpts=opts?{...opts,candCountry:opts.getCountry?opts.getCountry(id):(getPt(id)?.country||'')}:undefined;
+ const idx=atIdx!==null&&atIdx!==undefined?atIdx:bestInsertIndex(list,getPt(id),getPt,insOpts);
  list.splice(idx,0,{c:id,n:null,leg:null});
  list.forEach(s=>s.leg=null);
  return {stops:list,inserted:true,idx};
+}
+function defaultBedPrice(D){
+ const places=Object.values(D?.places||{});
+ const cheap=places.filter(p=>p&&p.k==='bed'&&typeof p.krw==='number'&&Number.isFinite(p.krw)&&p.krw>0&&p.krw<=MAX_STAY_KRW);
+ if(cheap.length>=3){
+  const krw=Math.round(median(cheap.map(p=>p.krw)));
+  const noteCnt=cheap.filter(p=>Boolean(p.priceNote)).length;
+  const mostlyNote=noteCnt>cheap.length/2;
+  const desc=`1만원 이하 숙소 ${cheap.length}곳의 가운데 값${mostlyNote?', 최저가라 날짜에 따라 오를 수 있음':''}`;
+  return {krw,count:cheap.length,mostlyNote,isCheapMedian:true,desc};
+ }
+ const beds=D?.beds||[];
+ const krw=beds[Math.floor(beds.length/2)]||0;
+ return {krw,count:beds.length,mostlyNote:false,isCheapMedian:false,desc:'숙소는 보통 값으로 계산'};
+}
+function missingBudgetItems(tl,cities,nameOf){
+ const items=[];
+ const nm=typeof nameOf==='function'?nameOf:c=>c==='home'?'한국':(cities?.[c]?.name||c);
+ const legAlt=legs=>{
+  const alt=(legs||[]).find(l=>l&&typeof l.krw==='number'&&Number.isFinite(l.krw)&&l.krw>0);
+  if(!alt)return '';
+  return isFlight(alt)?`비행기로 가면 약 ${won(alt.krw)}`:`${alt.how}로 가면 약 ${won(alt.krw)}`;
+ };
+ (tl?.stops||[]).forEach((r,i)=>{
+  if(!r.leg?.krw){
+   items.push({type:'leg',idx:i,targetId:`leg-${i}`,label:`${nm(r.prev)} → ${nm(r.s.c)} 이동비`,altText:legAlt(r.legs)});
+  }
+  if(r.s.c!=='family'&&r.s.n&&!cities?.[r.s.c]?.data){
+   items.push({type:'city',id:r.s.c,targetId:`s-${r.s.c}`,label:`${nm(r.s.c)} 생활비`,altText:''});
+  }
+ });
+ if(tl?.home&&!tl.home.leg?.krw){
+  items.push({type:'leg',idx:'home',targetId:'leg-home',label:`${nm(tl.home.prev)} → 한국 이동비`,altText:legAlt(tl.home.legs)});
+ }
+ return items;
 }
 function seeGroup(tier){
  if(tier===1)return '여기에만 있는 곳';
@@ -462,11 +540,62 @@ function pickTripLabelDir(q,cw,ch,put,mapSize,avoidBoxes){
  const hitsAvoid=box=>(avoidBoxes||[]).some(a=>ov(a,box));
  const hitsPut=box=>(put||[]).some(p=>ov(p,box));
  for(const c of dirs){const b=[c[1],c[2],cw,ch];if(inBounds(b)&&!hitsAvoid(b)&&!hitsPut(b))return c}
- for(const c of dirs){const b=[c[1],c[2],cw,ch];if(inBounds(b)&&!hitsAvoid(b))return c}
- for(const c of dirs){const b=[c[1],c[2],cw,ch];if(!hitsPut(b))return c}
- return dirs[0];
+ return null;
 }
-const TripLogic={km,dist,won,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,priceText,placeView};
+function findPlaceDay(days,id){
+ if(!Array.isArray(days)||!id)return -1;
+ return days.findIndex(d=>Array.isArray(d?.ids)&&d.ids.includes(id));
+}
+function movePlaceToDay(days,id,toIdx){
+ const list=(days||[]).map(d=>({...d,ids:[...(d?.ids||[])]}));
+ if(!id||!list.length)return {days:list,fromIdx:-1,toIdx:-1,changed:false};
+ const fromIdx=findPlaceDay(list,id);
+ if(toIdx==='new'){
+  if(fromIdx>=0)list[fromIdx].ids=list[fromIdx].ids.filter(x=>x!==id);
+  const lastWd=list.at(-1)?.wd??0;
+  list.push({wd:(lastWd+1)%7,ids:[id]});
+  return {days:list,fromIdx,toIdx:list.length-1,changed:true};
+ }
+ if(toIdx===-1||toIdx===null||toIdx===undefined){
+  if(fromIdx<0)return {days:list,fromIdx:-1,toIdx:-1,changed:false};
+  list[fromIdx].ids=list[fromIdx].ids.filter(x=>x!==id);
+  return {days:list,fromIdx,toIdx:-1,changed:true};
+ }
+ const target=Math.max(0,Math.min(list.length-1,Number(toIdx)));
+ if(fromIdx===target)return {days:list,fromIdx,toIdx:target,changed:false};
+ if(fromIdx>=0)list[fromIdx].ids=list[fromIdx].ids.filter(x=>x!==id);
+ list[target].ids.push(id);
+ return {days:list,fromIdx,toIdx:target,changed:true};
+}
+function clusterPins(points,radiusPx=36){
+ const out=[],clusters=[];
+ const r2=radiusPx*radiusPx;
+ for(const pt of points||[]){
+  if(!pt)continue;
+  if(pt.locked){
+   out.push({members:[pt],x:pt.x,y:pt.y,isCluster:false});
+   continue;
+  }
+  let best=null,bestD2=r2;
+  for(const cl of clusters){
+   const dx=pt.x-cl.x,dy=pt.y-cl.y,d2=dx*dx+dy*dy;
+   if(d2<=bestD2){bestD2=d2;best=cl}
+  }
+  if(best){
+   best.members.push(pt);
+   const n=best.members.length;
+   best.x=best.x+(pt.x-best.x)/n;
+   best.y=best.y+(pt.y-best.y)/n;
+   best.isCluster=true;
+  }else{
+   const cl={members:[pt],x:pt.x,y:pt.y,isCluster:false};
+   clusters.push(cl);
+   out.push(cl);
+  }
+ }
+ return out;
+}
+const TripLogic={km,dist,won,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,priceText,placeView,findPlaceDay,movePlaceToDay,clusterPins};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */
@@ -476,6 +605,61 @@ T.cities=mergeCities(T.cities,window.CITIES||[]);
 var CITY=(c=>T.cities[c]?.data?c:null)(new URLSearchParams(location.search).get('c'));
 var $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 var phone=()=>innerWidth<=860;
+function createOverlayHistory(stateKey,onBack){
+ let active=false,pendingPop=false,reopenName=null;
+ if(history.state?.[stateKey]){try{history.replaceState(null,'',location.href)}catch{}}
+ const push=name=>{
+  if(pendingPop){reopenName=name;return}
+  if(!active){
+   try{history.pushState({[stateKey]:name},'',location.href);active=true}catch{}
+  }else{
+   try{history.replaceState({[stateKey]:name},'',location.href)}catch{}
+  }
+ };
+ const pop=()=>{
+  reopenName=null;
+  if(active){
+   active=false;
+   pendingPop=true;
+   try{history.back()}catch{pendingPop=false}
+  }
+ };
+ const replaceTo=target=>{
+  reopenName=null;
+  const url=new URL(target,location.href).href;
+  const sameDoc=url.split('#')[0]===location.href.split('#')[0];
+  if(active){
+   active=false;
+   if(sameDoc){
+    const oldUrl=location.href;
+    try{history.replaceState(null,'',url)}catch{location.replace(url);return}
+    window.dispatchEvent(new HashChangeEvent('hashchange',{oldURL:oldUrl,newURL:url}));
+   }else{
+    location.replace(url);
+   }
+   return;
+  }
+  if(sameDoc){
+   const hash=new URL(url).hash;
+   if(location.hash===hash)window.dispatchEvent(new HashChangeEvent('hashchange'));
+   else location.hash=hash;
+  }else{
+   location.href=url;
+  }
+ };
+ window.addEventListener('popstate',()=>{
+  if(pendingPop){
+   pendingPop=false;
+   if(reopenName){const n=reopenName;reopenName=null;push(n)}
+   return;
+  }
+  if(active){
+   active=false;
+   onBack?.();
+  }
+ });
+ return {push,pop,replaceTo,isActive:()=>active};
+}
 let tt;var toast=(t,opts={})=>{const e=$('#toast');if(!e)return;clearTimeout(tt);e.innerHTML='';const sp=document.createElement('span');sp.textContent=t;e.appendChild(sp);if(opts.actionLabel&&opts.onAction){const b=document.createElement('button');b.type='button';b.className='t-act';b.textContent=opts.actionLabel;b.onclick=()=>{clearTimeout(tt);e.classList.remove('on');opts.onAction()};e.appendChild(b)}e.classList.add('on');tt=setTimeout(()=>e.classList.remove('on'),opts.ms||2200)};
 
 /* 지도 바탕: OpenFreeMap liberty 벡터(한국어 이름표) + Esri 위성 + Esri 거리 폴백 */
@@ -588,7 +772,7 @@ if(!rawSaved){
  // 예전 화면에서 짠 방콕 하루를 옮긴다. 처음부터 들어 있던 예시 하루는 옮기지 않는다
  try{const o=JSON.parse(localStorage.getItem('trip-drafts-2'));if(o?.days){const ex='golden-mount,loha-prasat,jek-pui,sampheng,song-wat,yaowarat',d=o.days.filter(x=>x.ids.join()!==ex&&x.ids.length);if(d.length||o.base)S.city.bangkok={days:d.length?d:[{wd:0,ids:[]}],d:0,base:o.base||''}}}catch{}
 }
-var save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+var save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}window.TripSync?.notifySave?.()};
 var getCityCustomStays=c=>getCustomStays(typeof localStorage!=='undefined'?localStorage:null,c);
 function plan0(c){const p=S.city[c]??={days:[{wd:0,ids:[]}],d:0,base:''},ok=T.cities[c]?.data?.places||{},cs=getCityCustomStays(c);p.days.forEach(d=>d.ids=d.ids.filter(i=>ok[i]));if(p.base&&!ok[p.base]&&!cs.some(x=>x.id===p.base))p.base='';if(!p.days[p.d])p.d=0;return p}
 
@@ -606,11 +790,11 @@ function timeline(){let day=START,prev='home',seg={from:START,to:null,nights:0,m
  for(const g of segs)g.left=g.to-g.from-g.move-g.nights;return{stops:out,home,segs}}
 
 /* 예상 금액: 숙소 + 밥 + 오토바이 + 입장료. 도시 사이 이동은 따로 센다 */
-function cost(c,n){const C=T.cities[c],D=C?.data;if(!D)return null;const p=plan0(c),pl=D.places,ids=[...new Set(p.days.flatMap(d=>d.ids))],N=n??0,custom=getCityCustomStays(c),base=pl[p.base]||custom.find(x=>x.id===p.base),mid=D.beds[Math.floor(D.beds.length/2)]||0,bed=base?.krw||mid;
+function cost(c,n){const C=T.cities[c],D=C?.data;if(!D)return null;const p=plan0(c),pl=D.places,ids=[...new Set(p.days.flatMap(d=>d.ids))],N=n??0,custom=getCityCustomStays(c),base=pl[p.base]||custom.find(x=>x.id===p.base),defBed=defaultBedPrice(D),bed=base?.krw||defBed.krw;
  const eats=ids.filter(i=>pl[i].k==='eat'),known=eats.filter(i=>pl[i].v),see=ids.filter(i=>pl[i].k==='see'),ps=C.pass,pd=ps?p.days.filter(d=>d.ids.some(i=>ps.ids.includes(i))).length:0,step=pd?ps.steps.find(s=>s[0]>=pd)||ps.steps.at(-1):null;
  const meals=known.filter(i=>pl[i].meal).length,rest=Math.max(0,N*3-meals),food=rest*C.mealKrw+known.reduce((a,i)=>a+pl[i].v,0),fee=see.reduce((a,i)=>a+(pl[i].v||0),0)+(step?step[2]:0),bikeN=Math.min(p.bike??N,N);
  const unknown=[...see.filter(i=>pl[i].v==null&&!ps?.ids.includes(i)),...eats.filter(i=>!pl[i].v)].map(i=>pl[i].name);
- const rows=[['숙소',bed*N,`${base?`${base.name} ${base.priceNote?'최저 ':''}`:'숙소는 보통 값으로 계산 · '}${bed.toLocaleString()}원 × ${N}박`],['밥',food,`${known.length?`담은 식당 ${known.length}곳 + `:''}한 끼 ${C.meal} × ${rest}끼`],['오토바이',bikeN*C.bikeKrw,`하루 ${C.bike} × ${bikeN}일`],['입장료',fee,see.length?`담은 볼 곳 ${see.length}곳${step?`, 앙코르 ${step[0]}일권 ${step[1]}`:''}`:'담은 볼 곳 없음']];
+ const rows=[['숙소',bed*N,`${base?`${base.name} ${base.priceNote?'최저 ':''}`:`${defBed.desc} · `}${bed.toLocaleString()}원 × ${N}박`],['밥',food,`${known.length?`담은 식당 ${known.length}곳 + `:''}한 끼 ${C.meal} × ${rest}끼`],['오토바이',bikeN*C.bikeKrw,`하루 ${C.bike} × ${bikeN}일`],['입장료',fee,see.length?`담은 볼 곳 ${see.length}곳${step?`, 앙코르 ${step[0]}일권 ${step[1]}`:''}`:'담은 볼 곳 없음']];
  return{rows,sum:rows.reduce((a,r)=>a+r[1],0),perDay:bed+3*C.mealKrw+C.bikeKrw,unknown,bikeN,N,placed:ids.length}}
 var costRows=(k,c)=>`<div class="cr2 num">${k.rows.map(([a,v,t],i)=>`<div><span>${a}</span><span class="sub sm">${i===2&&c?`하루 ${T.cities[c].bike} × <button class="mini" data-bike="-1" aria-label="오토바이 하루 줄이기" ${k.bikeN?'':'disabled'}>−</button>${k.bikeN}일<button class="mini" data-bike="1" aria-label="오토바이 하루 늘리기" ${k.bikeN<k.N?'':'disabled'}>+</button>`:esc(t)}</span><b>${won(v)}</b></div>`).join('')}</div>${k.unknown.length?`<p class="sm sub">값을 몰라 빠진 곳: ${k.unknown.map(esc).join(', ')}</p>`:''}`;
 }
