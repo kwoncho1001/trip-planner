@@ -2,24 +2,24 @@
 const CACHE_PREFIX = 'trip-new-';
 const CACHE_VERSION = '4a96612e6d';
 const SHELL_FILES = [
-  './app.css',
-  './app.js',
-  './common.js',
-  './data/bangkok.js',
-  './data/cities.js',
-  './data/ho-chi-minh.js',
-  './data/kuala-lumpur.js',
-  './data/luang-prabang.js',
-  './data/siem-reap.js',
-  './data/trip.js',
+  './app.css?v=4a96612e6d',
+  './app.js?v=4a96612e6d',
+  './common.js?v=4a96612e6d',
+  './data/bangkok.js?v=4a96612e6d',
+  './data/cities.js?v=4a96612e6d',
+  './data/ho-chi-minh.js?v=4a96612e6d',
+  './data/kuala-lumpur.js?v=4a96612e6d',
+  './data/luang-prabang.js?v=4a96612e6d',
+  './data/siem-reap.js?v=4a96612e6d',
+  './data/trip.js?v=4a96612e6d',
   './icon.svg',
   './index.html',
-  './locate.js',
+  './locate.js?v=4a96612e6d',
   './manifest.webmanifest',
-  './offline.js',
-  './story.js',
-  './sync.js',
-  './trip.js'
+  './offline.js?v=4a96612e6d',
+  './story.js?v=4a96612e6d',
+  './sync.js?v=4a96612e6d',
+  './trip.js?v=4a96612e6d'
 ];
 const PHOTO_FILES = [
   './photos/bangkok-ann-kua-gai/1.jpg?v=5afe17be',
@@ -1084,7 +1084,7 @@ function shouldWriteShellCache(urlStr, scopeOrigin, scopePath, shellFiles, hasCa
   if (u.origin !== scopeOrigin || !u.pathname.startsWith(basePath)) return false;
   const rel = u.pathname.slice(basePath.length);
   if (!rel.startsWith('data/')) return false;
-  const normList = (shellFiles || []).map(f => String(f || '').replace(/^\.\//, ''));
+  const normList = (shellFiles || []).map(f => String(f || '').replace(/^\.\//, '').replace(/\?.*$/, ''));
   return !normList.includes(rel);
 }
 
