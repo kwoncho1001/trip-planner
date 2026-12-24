@@ -22,16 +22,16 @@ function applyTripFold(){const fr=getFold('tripR');$('#trip').classList.toggle('
 function setTripFold(v){setFold('tripR',v);applyTripFold()}
 applyTripFold();
 
-let pickerOpen=false,gapIdx=null,qText='',selCountry='',onlyRail=false,showSmall=false,lastTimeline=null;
+let pickerOpen=false,gapIdx=null,qText='',selCountry='',onlyRail=false,showSmall=false,lastTimeline=null,pickerTrigger=null;
 const open=new Set();
 
 function isInRoute(id){return S.stops.some(s=>s.c===id)}
 function insertCity(id,atIdx){
- if(isInRoute(id))return;
- const idx=atIdx!==null&&atIdx!==undefined?atIdx:bestInsertIndex(S.stops,pt(id),pt);
- S.stops.splice(idx,0,{c:id,n:null,leg:null});
- S.stops.forEach(s=>s.leg=null);
+ const res=TripLogic.insertCityInStops(S.stops,id,pt,atIdx);
+ if(!res.inserted)return;
+ S.stops=res.stops;
  S.homeLeg=null;
+ const idx=res.idx;
  const prev=idx>0?nm(S.stops[idx-1].c):null;
  const next=idx<S.stops.length-1?nm(S.stops[idx+1].c):null;
  const where=prev&&next?`${prev}${eulReul(prev)==='을'?'과':'와'} ${next} 사이에`:prev?`${prev} 뒤에`:next?`${next} 앞에`:'일정에';
@@ -67,7 +67,7 @@ function legCard(r,i,toId){
  const head=r.legs.length>1
   ?`<select data-leg="${i}" aria-label="이동편 고르기">${r.legs.map((x,n)=>`<option value="${n}" ${n===r.legIdx?'selected':''}>${esc(x.how)}${isFlight(x)&&!/비행기/.test(x.how)?' (비행기)':''}</option>`).join('')}</select>${flt}`
   :`<b>${esc(l.how)}${flt}</b>`;
- return `<div class="leg"><i></i><div>${head}<span class="sub sm num">${[l.time||'시간 미확인',l.text].filter(Boolean).map(esc).join(' · ')}${l.night?' · 이동하며 1박':''}${l.src?` · <a href="${l.src}" target="_blank" rel="noopener">출처</a>`:''}</span>${gapBtn}</div><b class="num">${l?.krw?won(l.krw):'미확인'}</b></div>`;
+ return `<div class="leg"><i></i><div>${head}<span class="sub sm num">${[l.time,l.text].filter(Boolean).map(esc).join(' · ')}${l.night?' · 이동하며 1박':''}${l.src?` · <a href="${l.src}" target="_blank" rel="noopener">출처</a>`:''}</span>${gapBtn}</div><b class="num">${l?.krw?won(l.krw):'값 없음'}</b></div>`;
 }
 
 function bar(t){
@@ -93,7 +93,7 @@ function draw(){
   const D=C.data,cnt=k?.placed||0,img=D?.cover||C.photos?.[0];
   return legCard(r,i,c)+`<article class="tc" id="s-${c}">${img?(D?`<a class="im" href="index.html?c=${c}#map" aria-label="${esc(C.name)} 일정 짜기"><img src="${img}" alt="${esc(C.name)}"></a>`:`<div class="im"><img src="${img}" alt="${esc(C.name)}"></div>`):''}<div class="tb"><div class="th"><h2>${esc(C.name)}</h2><span class="mv"><button type="button" data-mv="${i}" data-by="-1" aria-label="${esc(C.name)} 앞으로" ${i?'':'disabled'}>↑</button><button type="button" data-mv="${i}" data-by="1" aria-label="${esc(C.name)} 뒤로" ${i<t.stops.length-1?'':'disabled'}>↓</button><button type="button" data-rm="${i}" aria-label="${esc(C.name)} 빼기">✕</button></span></div>
    <div class="nt2"><button type="button" data-n="${i}" data-by="-1" aria-label="${esc(C.name)} 하루 줄이기" ${n?'':'disabled'}>−</button><output class="num">${n===null?'며칠?':n+'박'}</output><button type="button" data-n="${i}" data-by="1" aria-label="${esc(C.name)} 하루 늘리기">+</button><span class="num ${r.arrive===null?'sub':''}">${r.arrive===null?'앞 도시의 박 수를 정하면 날짜가 나옵니다':n===null?`${mdw(r.arrive)} 도착`:`${mdw(r.arrive)} ~ ${mdw(r.leave)}`}</span></div>
-   ${k?`<div class="ct"><p class="num">${n?`<b class="big">약 ${won(k.sum)}</b> <span class="sub sm">하루 ${won(k.sum/n)}</span>`:`<b class="big">하루 약 ${won(k.perDay)}</b> <span class="sub sm">숙소·세 끼·오토바이</span>`}</p><a class="btn ${n?'main':''}" href="index.html?c=${c}#map">${cnt?`일정 보기 · ${cnt}곳`:'일정 짜기'}</a></div>${n?`<details ${open.has(c)?'open':''} data-c="${c}"><summary>금액 내역</summary>${costRows(k)}</details>`:''}`:'<p class="sub sm">조사 전 도시라 생활비가 빠져 있습니다.</p>'}</div></article>`;
+   ${k?`<div class="ct"><p class="num">${n?`<b class="big">약 ${won(k.sum)}</b> <span class="sub sm">하루 ${won(k.sum/n)}</span>`:`<b class="big">하루 약 ${won(k.perDay)}</b> <span class="sub sm">숙소·세 끼·오토바이</span>`}</p><a class="btn ${n?'main':''}" href="index.html?c=${c}#map">${cnt?`일정 보기 · ${cnt}곳`:'일정 짜기'}</a></div>${n?`<details ${open.has(c)?'open':''} data-c="${c}"><summary>금액 내역</summary>${costRows(k)}</details>`:''}`:'<p class="sub sm">이 도시의 생활비는 들어 있지 않습니다.</p>'}</div></article>`;
  }).join('');
  if(t.home.leg?.krw)move+=t.home.leg.krw;else missLeg++;
  const all=city+move,un=S.stops.filter(s=>s.c!=='family'&&s.n===null&&T.cities[s.c]?.data),over=all>T.budget;
@@ -109,7 +109,7 @@ function draw(){
 
  const pts=t.stops.map(r=>[pt(r.s.c).lat,pt(r.s.c).lng]);
  drawMapLayers();
- if(pickerOpen)drawPicker();
+ if(pickerOpen)drawPickerList();
  return pts;
 }
 
@@ -119,7 +119,7 @@ function boxesOverlap(a,b){return Math.abs(a[0]-b[0])<(a[2]+b[2])/2&&Math.abs(a[
 function popupHtml(c){
  const added=isInRoute(c.id);
  const img=c.photos?.[0]?`<img src="${c.photos[0]}" alt="${esc(c.name)}">`:'';
- const tags=[c.country,c.rail?'기차역':'',c.data?'조사 완료':'',isFamilyCity(c)?'가족 여행에 있음':''].filter(Boolean).join(' · ');
+ const tags=[c.country,c.rail?'기차역':'',c.data?'도시 화면 있음':'',isFamilyCity(c)?'가족 여행에 있음':''].filter(Boolean).join(' · ');
  return `<div class="cpop">${img}<div class="cpop-b"><b>${esc(c.name)}</b><span class="sub sm">${esc(tags)}</span>${c.desc?`<p class="sm">${esc(c.desc)}</p>`:''}<div class="cpop-a">${added?`<button type="button" class="btn on" data-pop-rm="${c.id}">넣음 · 빼기</button>`:`<button type="button" class="btn main" data-pop-add="${c.id}">넣기</button>`}${c.data?`<a class="btn" href="index.html?c=${c.id}#map">도시 보기</a>`:''}</div></div></div>`;
 }
 function drawMapLayers(){
@@ -131,21 +131,13 @@ function drawMapLayers(){
   L.polyline(pts,{color:'#0b6e4f',weight:4,dashArray:'2 9',interactive:false}).addTo(gRoute);
  }
  const put=[];
+ const sz=m.getSize(),mapSize={w:sz.x,h:sz.y};
+ const avoidBoxes=[[sz.x-32,sz.y-56,64,112],[65,sz.y-46,120,48]];
  t.stops.forEach((r,i)=>{
   const fam=r.s.c==='family',q=m.latLngToContainerPoint(pts[i]);
   const label=nm(r.s.c).split('·')[0],d=r.arrive===null?'':r.leave===null?md(r.arrive)+'~':md(r.arrive)+'~'+md(r.leave);
   const cw=Math.min(132,Math.max(label.length*13,d.length*7)+46),ch=d?40:30;
-  const dirs=[
-   ['',q.x+cw/2-14,q.y],
-   ['lf',q.x-cw/2+14,q.y],
-   ['up',q.x,q.y-ch/2-12],
-   ['dn',q.x,q.y+ch/2+12]
-  ];
-  let chosen=dirs[0];
-  for(const cand of dirs){
-   const box=[cand[1],cand[2],cw,ch];
-   if(!put.some(p=>boxesOverlap(p,box))){chosen=cand;break}
-  }
+  const chosen=TripLogic.pickTripLabelDir(q,cw,ch,put,mapSize,avoidBoxes);
   put.push([chosen[1],chosen[2],cw,ch]);
   put.push([q.x,q.y,30,30]);
   L.marker(pts[i],{title:nm(r.s.c),zIndexOffset:1000,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="tp ${fam?'fam':''} ${chosen[0]}"><em>${i+1}</em><span>${esc(label)}${d?`<small class="num">${d}</small>`:''}</span></div>`})}).on('click',()=>{
@@ -176,7 +168,7 @@ function drawMapLayers(){
    zIndexOffset:c.data?300:c.kind==='대도시'?200:100,
    icon:L.divIcon({className:'cdm',iconSize:[12,12],html:`<i class="${c.data?'ok':''}"></i>${showLabel?`<span>${esc(c.name)}</span>`:''}`})
   }).addTo(gCand);
-  mk.bindPopup(popupHtml(c),{maxWidth:260,className:'cp-wrap'});
+  mk.on('click',()=>openMapPopup(m,[c.lat,c.lng],popupHtml(c),{maxWidth:260,className:'cp-wrap',autoPanPaddingTopLeft:[8,8],autoPanPaddingBottomRight:[56,24]}));
  }
 }
 m.on('moveend zoomend',drawMapLayers);
@@ -188,42 +180,47 @@ $('.mp').addEventListener('click',e=>{
 });
 
 /* 도시 고르기 패널 */
-function openPicker(atGap=null){
+function pickerTitle(){
+ const hasA=gapIdx!==null&&gapIdx>0,hasB=gapIdx!==null&&gapIdx<S.stops.length;
+ return gapIdx===null?'도시 고르기':hasA&&hasB?`${nm(S.stops[gapIdx-1].c)} → ${nm(S.stops[gapIdx].c)} 사이`:hasA?`${nm(S.stops[gapIdx-1].c)} 뒤`:`${nm(S.stops[gapIdx].c)} 앞`;
+}
+function openPicker(atGap=null,triggerEl=null){
+ if(triggerEl)pickerTrigger=triggerEl;
  if(getFold('tripR'))setTripFold(false);
  pickerOpen=true;gapIdx=atGap;showSmall=false;
- $('.picker').hidden=false;
+ const el=$('.picker');
+ el.hidden=false;
  $('.tl').hidden=!phone()?true:false;
  document.body.classList.add('pk-on');
- drawPicker();
- $('.picker input[type="search"]')?.focus();
+ el.innerHTML=`<div class="pk-hd"><div><h2>${esc(pickerTitle())}</h2></div><button type="button" class="btn" data-pk-close aria-label="도시 고르기 닫기">닫기</button></div>
+ <div class="pk-ft"><input type="search" value="${esc(qText)}" placeholder="도시 이름 검색 (한국어·영문)" aria-label="도시 검색"><div class="pk-row"><select aria-label="나라 고르기"><option value="">모든 나라</option>${COUNTRIES.map(c=>`<option value="${esc(c)}" ${c===selCountry?'selected':''}>${esc(c)}</option>`).join('')}</select><button type="button" class="btn ${onlyRail?'on':''}" data-pk-rail aria-pressed="${onlyRail}">기차역 있는 곳만</button></div></div>
+ <div class="pk-ls"></div>`;
+ drawPickerList();
+ if(!phone())$('.picker input[type="search"]')?.focus();
 }
 function closePicker(){
  pickerOpen=false;gapIdx=null;
  $('.picker').hidden=true;
  $('.tl').hidden=false;
  document.body.classList.remove('pk-on');
-}
-function matchesSearch(c,q){
- if(!q)return true;
- const hay=[c.name,c.alias,c.latin,c.country,c.region,...(c.knownFor||[])].filter(Boolean).join(' ').toLowerCase();
- return hay.includes(q);
+ if(pickerTrigger&&pickerTrigger.isConnected){pickerTrigger.focus({preventScroll:true});pickerTrigger=null}
 }
 function cityCard(c,detour,hasA,hasB){
  const added=isInRoute(c.id);
  const img=c.photos?.[0]?`<div class="pk-im"><img loading="lazy" src="${c.photos[0]}" alt="${esc(c.name)}"></div>`:`<div class="pk-im"><span class="none">${esc(c.country)}</span></div>`;
- const meta=[c.country,c.rail?'기차역':'',c.data?'조사 완료':'',gapIdx===null&&isFamilyCity(c)?'가족 여행에 있음':'',detour!=null?detourText(detour,hasA,hasB):''].filter(Boolean).join(' · ');
+ const meta=[c.country,c.rail?'기차역':'',c.data?'도시 화면 있음':'',gapIdx===null&&isFamilyCity(c)?'가족 여행에 있음':'',detour!=null?detourText(detour,hasA,hasB):''].filter(Boolean).join(' · ');
  return `<article class="pk-c">${img}<div class="pk-bd"><b>${esc(c.name)}</b><span class="sub sm num">${esc(meta)}</span>${c.desc?`<p class="sm sub pk-d">${esc(c.desc)}</p>`:''}</div><div class="pk-bt">${added?`<button type="button" class="btn on" data-pk-rm="${c.id}">넣음</button>`:`<button type="button" class="btn main" data-pk-add="${c.id}">넣기</button>`}</div></article>`;
 }
-function drawPicker(){
- const el=$('.picker');
+function drawPickerList(){
+ const el=$('.picker'),ls=el?.querySelector('.pk-ls');
+ if(!ls)return;
  const hasA=gapIdx!==null&&gapIdx>0,hasB=gapIdx!==null&&gapIdx<S.stops.length;
  const ptA=hasA?pt(S.stops[gapIdx-1].c):null,ptB=hasB?pt(S.stops[gapIdx].c):null;
- const title=gapIdx===null?'도시 고르기':hasA&&hasB?`${nm(S.stops[gapIdx-1].c)} → ${nm(S.stops[gapIdx].c)} 사이`:hasA?`${nm(S.stops[gapIdx-1].c)} 뒤`:`${nm(S.stops[gapIdx].c)} 앞`;
- const q=qText.trim().toLowerCase();
+ const q=qText.trim();
  let list=ALL_CITIES.filter(c=>{
   if(selCountry&&c.country!==selCountry)return false;
   if(onlyRail&&!c.rail)return false;
-  return matchesSearch(c,q);
+  return TripLogic.matchesCityQuery(c,q);
  });
  if(gapIdx!==null){
   list=filterGapCandidates(list,new Set(S.stops.map(s=>s.c)));
@@ -252,11 +249,9 @@ function drawPicker(){
   }
  }
  const moreBtn=smallCount>0?`<button type="button" class="btn pk-more" data-pk-more>작은 도시·마을 더 보기 (${smallCount}곳)</button>`:'';
- const prevScroll=el.querySelector('.pk-ls')?.scrollTop||0;
- el.innerHTML=`<div class="pk-hd"><div><h2>${esc(title)}</h2></div><button type="button" class="btn" data-pk-close aria-label="도시 고르기 닫기">닫기</button></div>
- <div class="pk-ft"><input type="search" value="${esc(qText)}" placeholder="도시 이름 검색 (한국어·영문)" aria-label="도시 검색"><div class="pk-row"><select aria-label="나라 고르기"><option value="">모든 나라</option>${COUNTRIES.map(c=>`<option value="${esc(c)}" ${c===selCountry?'selected':''}>${esc(c)}</option>`).join('')}</select><button type="button" class="btn ${onlyRail?'on':''}" data-pk-rail aria-pressed="${onlyRail}">기차역 있는 곳만</button></div></div>
- <div class="pk-ls">${bodyHtml}${moreBtn}</div>`;
- const ls=el.querySelector('.pk-ls');if(ls)ls.scrollTop=prevScroll;
+ const prevScroll=ls.scrollTop;
+ ls.innerHTML=`${bodyHtml}${moreBtn}`;
+ ls.scrollTop=prevScroll;
 }
 
 const again=()=>{save();const s=$('.tl').scrollTop,y=scrollY;const p=draw();$('.tl').scrollTop=s;scrollTo(0,y);return p};
@@ -266,22 +261,24 @@ fit(draw());
 
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-fold="r"]')){setTripFold(!getFold('tripR'));return}
- if(e.target.closest('[data-open-picker]')){openPicker(null);return}
+ const openBtn=e.target.closest('[data-open-picker]');
+ if(openBtn){openPicker(null,openBtn);return}
  const gBtn=e.target.closest('[data-gap]');
- if(gBtn){openPicker(+gBtn.dataset.gap);return}
+ if(gBtn){openPicker(+gBtn.dataset.gap,gBtn);return}
  if(e.target.closest('[data-pk-close]')){closePicker();return}
- if(e.target.closest('[data-pk-rail]')){onlyRail=!onlyRail;drawPicker();return}
- if(e.target.closest('[data-pk-more]')){showSmall=true;drawPicker();return}
+ const railBtn=e.target.closest('[data-pk-rail]');
+ if(railBtn){onlyRail=!onlyRail;railBtn.classList.toggle('on',onlyRail);railBtn.setAttribute('aria-pressed',String(onlyRail));drawPickerList();return}
+ if(e.target.closest('[data-pk-more]')){showSmall=true;drawPickerList();return}
  const add=e.target.closest('[data-pk-add]');
  if(add){insertCity(add.dataset.pkAdd,gapIdx);return}
  const rm=e.target.closest('[data-pk-rm]');
  if(rm){removeCityById(rm.dataset.pkRm);return}
 });
 $('.picker').addEventListener('input',e=>{
- if(e.target.matches('input[type="search"]')){qText=e.target.value;const pos=e.target.selectionStart;drawPicker();const inp=$('.picker input[type="search"]');if(inp){inp.focus();inp.setSelectionRange(pos,pos)}}
+ if(e.target.matches('input[type="search"]')){qText=e.target.value;drawPickerList()}
 });
 $('.picker').addEventListener('change',e=>{
- if(e.target.matches('select')){selCountry=e.target.value;drawPicker()}
+ if(e.target.matches('select')){selCountry=e.target.value;drawPickerList()}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pickerOpen)closePicker()});
 

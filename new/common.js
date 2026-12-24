@@ -107,11 +107,138 @@ function displayLocal(title,local){
  if(t&&t.toLowerCase()===l.toLowerCase())return '';
  return l;
 }
-function matchesPlaceQuery(p,query){
- const q=foldText(String(query||'').trim());
+function matchesPlaceQuery(p,query,extra){
+ const q=foldText(String(query||'').trim()).replace(/\s+/g,'');
  if(!q)return true;
- const hay=foldText([p?.name,p?.local,p?.kind,p?.dish,p?.area,p?.why].filter(Boolean).join(' '));
+ const rentShort=kindOf(p)==='rent'?shortShop(p?.name||''):'';
+ const hay=foldText([p?.name,rentShort,extra,p?.local,p?.kind,p?.dish,p?.area,p?.why].filter(Boolean).join(' ')).replace(/\s+/g,'');
  return hay.includes(q);
+}
+function matchesCityQuery(c,query){
+ const q=foldText(String(query||'').trim()).replace(/\s+/g,'');
+ if(!q)return true;
+ const hay=foldText([c?.name,c?.alias,c?.latin,c?.country,c?.region,...(c?.knownFor||[])].filter(Boolean).join(' ')).replace(/\s+/g,'');
+ return hay.includes(q);
+}
+function insertCityInStops(stops,id,getPt,atIdx){
+ const list=(stops||[]).map(s=>({...s}));
+ if(!id||list.some(s=>s.c===id))return {stops:list,inserted:false,idx:-1};
+ const idx=atIdx!==null&&atIdx!==undefined?atIdx:bestInsertIndex(list,getPt(id),getPt);
+ list.splice(idx,0,{c:id,n:null,leg:null});
+ list.forEach(s=>s.leg=null);
+ return {stops:list,inserted:true,idx};
+}
+function seeGroup(tier){
+ if(tier===1)return '여기에만 있는 곳';
+ if(tier===2)return '이 도시다운 곳';
+ return '그 밖의 볼 곳';
+}
+function seePin(tier,zoom,opts={}){
+ if(opts?.hot||opts?.day)return 'name';
+ if(zoom<14)return tier===1?'photo':'dot';
+ if(zoom<15)return tier===1?'name':tier===2?'photo':'dot';
+ return 'name';
+}
+function hours(p,wd){
+ const d=W[wd];
+ if((p?.closed||[]).includes(d)||(p?.only&&!p.only.includes(d)))return [];
+ if(!p?.hours)return null;
+ if(p.hours==='24시간')return [[0,24]];
+ let dayOut=null;
+ const gen=[];
+ for(const part of p.hours.split(' / ')){
+  const m=part.match(/^([월화수목금토일·]+)\s+(.*)$/);
+  if(m){if(m[1].split('·').includes(d))dayOut=m[2]}
+  else gen.push(part);
+ }
+ if(dayOut)return dayOut.split(', ');
+ if(gen.length)return gen.flatMap(x=>x.split(', '));
+ return null;
+}
+function parseKrw(input){
+ const s=String(input??'').replace(/[\s,원₩]/g,'');
+ if(!s||!/^\d+(?:\.\d+)?$/.test(s))return null;
+ const n=Number(s);
+ if(!Number.isFinite(n)||n<=0)return null;
+ return Math.round(n);
+}
+function isShortMapUrl(input){
+ return /(?:maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(String(input||''));
+}
+const SHOP_KEEP_UPPER=new Set(['CN','CN1','CN2','CN3','Q1','Q2','Q3','Q4','Q5','Q6','Q7','Q8','Q9','Q10','D1','D2','D3','D4','D5','D7','PMH','HA','HCM','HCMC','TPHCM','BKK','NK','JMN','BKB','BSR','KMV','SW','DL','MR','E8','HL','JJ','JN','BR','DC','EZ','BKC']);
+function titleCaseShop(s){
+ const letters=s.replace(/[^\p{L}]/gu,'');
+ if(letters.length<8||/\p{Ll}/u.test(letters))return s;
+ return s.replace(/[\p{L}0-9]+/gu,w=>{
+  if(SHOP_KEEP_UPPER.has(w.toUpperCase())||/^\d/.test(w))return w.toUpperCase();
+  return w[0].toUpperCase()+w.slice(1).toLowerCase();
+ });
+}
+const SHOP_GENERIC_RE=/^(?:cho\s+thue|thue|dich\s+vu|xe\s+may(?:\s+dien)?|tu\s+lai|gia\s+re|tu\s+\d+k\/ngay|chat\s+luong|uy\s+tin|giao(?:\s+(?:xe|nhan))?\s+tan\s+noi|ship\s+tan\s+noi|mien\s+phi|khong\s+bang\s+lai|thang|tai|gan|va|24\/24|24\/7|sai\s+gon|saigon|ho\s+chi\s+minh(?:\s+city)?|tp\.?\s*hcm|tphcm|tp|hcm|hcmc|bangkok|bkk|motorbike(?:s)?|motorcycle(?:s)?|scooter(?:s)?|bike(?:s)?|e-?bike|bigbike|car|rental(?:s)?|for\s+rent|rent(?:\s+a)?|sale(?:s)?|repair(?:s)?|shop|agency|service(?:s)?|no\s+license\s+needed|50cc|and|&|in|[\s,._-]+)+$/i;
+const SHOP_NON_LATIN_GEN=/(?:スクーターレンタル|バイクレンタル|스쿠터\s*대여|오토바이\s*대여|摩托車租賃|摩托车租赁|摩托车出租|прокат\s+\S+|аренда\s+\S+|มอเตอร์ไซค์เช่า|เช่ารถมอเตอร์ไซค์|กรุงเทพ)/gi;
+function extractShopDistrict(seg){
+ const m=seg.match(/\b(Quận\s*\d+|Q\.?\s*\d+|Gò\s*Vấp|Bình\s*Thạnh|Bình\s*Tân|Thủ\s*Đức|Tân\s*Bình|Phú\s*Nhuận|Bến\s*Thành|Sân\s*Bay\s*Tân\s*Sơn\s*Nhất)\b/i);
+ return m?m[1].replace(/\s+/g,' ').trim():'';
+}
+function isGenericShopSeg(seg){
+ const cleaned=foldText(seg.replace(SHOP_NON_LATIN_GEN,' ')).replace(/[.,!?;:()[\]]/g,' ').replace(/\s+/g,' ').trim();
+ if(!cleaned)return true;
+ return SHOP_GENERIC_RE.test(cleaned);
+}
+function shortShop(name){
+ const orig=String(name||'').trim();
+ if(!orig)return '';
+ let s=orig.replace(/\(([^)]*)\)/g,(m,inner)=>{
+  if(/branch/i.test(inner))return m;
+  return isGenericShopSeg(inner)?' ':m;
+ });
+ s=s.replace(SHOP_NON_LATIN_GEN,' ');
+ s=s.replace(/\s*[.,]\s*$/,'').replace(/\s+/g,' ').trim();
+ const rawParts=s.split(/\s*(?:\s[-–—]\s|\s\/\s|\s•\s|\s\|\s)\s*/).map(x=>x.replace(/^[.,\s]+|[.,\s]+$/g,'')).filter(Boolean);
+ const kept=[];
+ const districts=[];
+ for(let part of rawParts){
+  part=part.replace(/^(?:cho\s+)?thuê\s+xe\s+máy(?:\s+điện)?(?:\s+giá\s+rẻ)?[_\s]+(?=[A-Z0-9])/i,'').replace(/^motorbike\s+for\s+rent[_\s]+/i,'').trim();
+  if(!part)continue;
+  if(isGenericShopSeg(part)){
+   const distName=extractShopDistrict(part);
+   if(distName)districts.push(distName);
+   continue;
+  }
+  const distOnly=extractShopDistrict(part);
+  if(distOnly){
+   const withoutDist=part.replace(new RegExp(distOnly.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),'').trim();
+   if(isGenericShopSeg(withoutDist)){districts.push(distOnly);continue}
+  }
+  kept.push(part);
+ }
+ if(!kept.length)return orig;
+ let out=kept.join(' - ');
+ if(districts.length){
+  const d0=districts[0];
+  if(!foldText(out).includes(foldText(d0)))out=`${out} - ${d0}`;
+ }
+ out=out.replace(/\s+/g,' ').replace(/\s*,\s*$/,'').trim();
+ out=titleCaseShop(out);
+ return out||orig;
+}
+function shopNames(list){
+ const raw={};
+ const counts={};
+ for(const p of list||[]){
+  if(!p?.id)continue;
+  const sh=shortShop(p.name);
+  raw[p.id]=sh;
+  const k=foldText(sh);
+  counts[k]=(counts[k]||0)+1;
+ }
+ const out={};
+ for(const p of list||[]){
+  if(!p?.id)continue;
+  const sh=raw[p.id];
+  out[p.id]=counts[foldText(sh)]>1?p.name:sh;
+ }
+ return out;
 }
 function isVisibleStay(p,selectedBaseId){
  if(!p)return false;
@@ -130,17 +257,21 @@ function parseLatLng(input){
   if(lat<-90||lat>90||lng<-180||lng>180)return null;
   return {lat:Math.round(lat*1e6)/1e6,lng:Math.round(lng*1e6)/1e6};
  };
+ const dec=s.replace(/%2[cC]/g,',').replace(/%20/g,' ');
  // Google Maps URL: !3dLAT!4dLNG
- let m=s.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+ let m=dec.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
  if(m)return ok(m[1],m[2]);
  // Google Maps URL: @LAT,LNG
- m=s.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+ m=dec.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
  if(m)return ok(m[1],m[2]);
- // Google Maps URL: ?q=LAT,LNG or &ll=LAT,LNG or &query=LAT,LNG
- m=s.match(/[?&](?:q|ll|query)=(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/);
+ // Google Maps URL: /maps/search/LAT,+LNG or /maps/place/LAT,LNG
+ m=dec.match(/\/maps\/(?:search|place)\/(-?\d+(?:\.\d+)?),[\s+]*(-?\d+(?:\.\d+)?)/);
  if(m)return ok(m[1],m[2]);
- // Plain "lat, lng" or "lat lng"
- m=s.match(/^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/);
+ // Google Maps URL: ?q=LAT,LNG or &ll=LAT,LNG or &query=LAT,LNG or &destination=LAT,LNG
+ m=dec.match(/[?&](?:q|ll|query|destination)=(-?\d+(?:\.\d+)?)[,\s+]+(-?\d+(?:\.\d+)?)/);
+ if(m)return ok(m[1],m[2]);
+ // Plain "lat, lng" or "(lat, lng)" or "lat lng"
+ m=dec.match(/^\(?\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*\)?$/);
  if(m)return ok(m[1],m[2]);
  return null;
 }
@@ -260,11 +391,13 @@ function priceText(p,ctx={}){
 function placeView(p,ctx={}){
  const K=kindOf(p),cur=ctx.cur||'밧',unit=ctx.unit||39.5,by=ctx.by||{},rents=ctx.rents||[],parkingUsual=ctx.parkingUsual||null,cityName=ctx.cityName||'';
  const a=p.atm,pk=p.parking||{};
- const title=K==='atm'&&a?.bank||p.name||'';
- const local=displayLocal(title,p.local);
+ const title=K==='atm'&&a?.bank||(K==='rent'?(ctx.shortName||shortShop(p.name)):p.name)||'';
+ const local=K==='rent'?(title!==p.name?p.name:displayLocal(title,p.local)):displayLocal(title,p.local);
  const sub=[p.area,p.kind].filter(Boolean).join(' · ');
  const price=priceText(p,ctx);
  const priceWon=p.v&&!['bed','park'].includes(K)?won(p.v):'';
+ const hoursCore=!['bed','atm'].includes(K)&&p.hours?p.hours:'';
+ const closedCore=(p.closed||[]).length?`${p.closed.join('·')} 쉼`:'';
  const rating=[p.trip?.rating&&`Trip.com ${p.trip.rating}`,p.rating&&(K==='bed'?`Hostelworld ${p.rating}`:`구글 ${p.rating}`)].filter(Boolean);
  const look=(p.look||[]).map(x=>typeof x==='string'?x:x.text).filter(Boolean);
  const menu=(p.menu||[]).map(m=>({name:m.name,local:`${fmtPriceStr(m.price)}${cur}`,won:`${won(parseFloat(String(m.price).replace(/,/g,''))*unit)}${String(m.price).includes('~')?'부터':''}`}));
@@ -272,7 +405,7 @@ function placeView(p,ctx={}){
  const add=(label,value,extra)=>{if(value)rows.push({label,value,...(extra||{})})};
  add('음식',p.dish);
  if(K==='see'){
-  if(Array.isArray(p.fees)&&p.fees.length)add('요금',p.fees.map(f=>feeLine(f,cur,unit)).join('\n'),{multiline:true});
+  if(Array.isArray(p.fees)&&p.fees.length>1)add('요금',p.fees.map(f=>feeLine(f,cur,unit)).join('\n'),{multiline:true});
   else if(hasMissingItem(p,'요금'))add('요금',missingText(p));
  }
  if(K==='rent'){
@@ -293,11 +426,9 @@ function placeView(p,ctx={}){
   add('참고',a.note);
  }
  if(p.facts?.length)add('알아 둘 것',p.facts.join('\n'),{facts:p.facts});
- if(!['bed','atm'].includes(K)){
-  if(p.hours)add('시간',p.hours);
-  else if(hasMissingItem(p,'시간'))add('시간',missingText(p));
+ if(!['bed','atm'].includes(K)&&!p.hours&&hasMissingItem(p,'시간')){
+  add('시간',missingText(p));
  }
- add('쉬는 날',(p.closed||[]).join(', '));
  add('여는 날',(p.only||[]).join(', '));
  const plan=['see','eat','bed'].includes(K);
  if(plan){
@@ -308,10 +439,26 @@ function placeView(p,ctx={}){
  if(near.length)add('가까운 주차장',near.map(n=>`${n.name} ${n.m}m${n.fee?', '+n.fee:''}`).join('\n'),{near});
  add('주소',p.address);
  add('전화',p.phone);
- return {id:p.id,kind:K,title,local,sub,price,priceWon,rating,award:p.award||'',why:p.why||'',text:p.text||'',tale:p.tale||[],look,menu,rows,reviews:p.reviews||[],near};
+ return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',text:p.text||'',tale:p.tale||[],look,menu,rows,reviews:p.reviews||[],near};
 }
 
-const TripLogic={km,dist,won,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,displayLocal,matchesPlaceQuery,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,priceText,placeView};
+function pickTripLabelDir(q,cw,ch,put,mapSize,avoidBoxes){
+ const dirs=[
+  ['',q.x+cw/2-14,q.y],
+  ['lf',q.x-cw/2+14,q.y],
+  ['up',q.x,q.y-ch/2-12],
+  ['dn',q.x,q.y+ch/2+12]
+ ];
+ const ov=(a,b)=>Math.abs(a[0]-b[0])<(a[2]+b[2])/2&&Math.abs(a[1]-b[1])<(a[3]+b[3])/2;
+ const inBounds=box=>!mapSize||(box[0]-box[2]/2>=4&&box[0]+box[2]/2<=mapSize.w-4&&box[1]-box[3]/2>=4&&box[1]+box[3]/2<=mapSize.h-4);
+ const hitsAvoid=box=>(avoidBoxes||[]).some(a=>ov(a,box));
+ const hitsPut=box=>(put||[]).some(p=>ov(p,box));
+ for(const c of dirs){const b=[c[1],c[2],cw,ch];if(inBounds(b)&&!hitsAvoid(b)&&!hitsPut(b))return c}
+ for(const c of dirs){const b=[c[1],c[2],cw,ch];if(inBounds(b)&&!hitsAvoid(b))return c}
+ for(const c of dirs){const b=[c[1],c[2],cw,ch];if(!hitsPut(b))return c}
+ return dirs[0];
+}
+const TripLogic={km,dist,won,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,priceText,placeView};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */
@@ -321,7 +468,7 @@ T.cities=mergeCities(T.cities,window.CITIES||[]);
 var CITY=(c=>T.cities[c]?.data?c:null)(new URLSearchParams(location.search).get('c'));
 var $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 var phone=()=>innerWidth<=860;
-let tt;var toast=t=>{const e=$('#toast');if(!e)return;e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2200)};
+let tt;var toast=(t,opts={})=>{const e=$('#toast');if(!e)return;clearTimeout(tt);e.innerHTML='';const sp=document.createElement('span');sp.textContent=t;e.appendChild(sp);if(opts.actionLabel&&opts.onAction){const b=document.createElement('button');b.type='button';b.className='t-act';b.textContent=opts.actionLabel;b.onclick=()=>{clearTimeout(tt);e.classList.remove('on');opts.onAction()};e.appendChild(b)}e.classList.add('on');tt=setTimeout(()=>e.classList.remove('on'),opts.ms||2200)};
 
 /* 지도 바탕: OpenFreeMap liberty 벡터(한국어 이름표) + Esri 위성 + Esri 거리 폴백 */
 const MAP_MODE_KEY='trip-drafts-map-mode';
@@ -405,6 +552,8 @@ var tiles=(m,opts={})=>{
  m._setBasemap=apply;
  return {setMode:apply};
 };
+// 지도가 움직이면 핀을 모두 다시 그린다. 창을 핀에 붙이면 함께 지워지므로 지도에 바로 띄운다
+var openMapPopup=(m,ll,html,opts)=>L.popup(opts).setLatLng(ll).setContent(html).openOn(m);
 var addMapToggle=(m,container)=>{
  const box=document.createElement('div');
  box.className='mtog';
