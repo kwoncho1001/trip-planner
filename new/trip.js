@@ -18,10 +18,12 @@ tiles(m,{overview:true});
 L.control.zoom({position:'bottomright'}).addTo(m);
 addMapToggle(m,$('.mw'));
 window.TripLocate?.attach?.(m,$('.mw'),{minZoom:8,toast});
+const gRail=L.layerGroup().addTo(m);
 const gRoute=L.layerGroup().addTo(m);
 const gCand=L.layerGroup().addTo(m);
+const gStops=L.layerGroup().addTo(m);
 const gHover=L.layerGroup().addTo(m);
-new ResizeObserver(()=>m.invalidateSize()).observe($('.mp'));
+new ResizeObserver(()=>m.invalidateSize({animate:false})).observe($('.mp'));
 function applyTripFold(){const fr=getFold('tripR');$('#trip').classList.toggle('fold-r',fr);const br=$('#trip [data-fold="r"]');if(br){br.textContent=fr?'‹':'›';br.setAttribute('aria-label',fr?'여행 일정 펼치기':'여행 일정 접기');br.setAttribute('aria-expanded',String(!fr))}m.invalidateSize()}
 function setTripFold(v){setFold('tripR',v);applyTripFold()}
 applyTripFold();
@@ -207,13 +209,11 @@ function boxesOverlap(a,b){return Math.abs(a[0]-b[0])<(a[2]+b[2])/2&&Math.abs(a[
 
 /* 지도 위 경로 카드(겹침 회피, 자리 없으면 번호 점만) + 고를 수 있는 도시 점 */
 function popupHtml(c){
- const added=isInRoute(c.id);
- const img=c.photos?.[0]?`<img src="${c.photos[0]}" alt="${esc(c.name)}">`:'';
- const tags=[c.country,c.rail?'기차역':'',c.data?'도시 화면 있음':'',isFamilyCity(c)?'가족 여행에 있음':''].filter(Boolean).join(' · ');
- return `<div class="cpop">${img}<div class="cpop-b"><b>${esc(c.name)}</b><span class="sub sm">${esc(tags)}</span>${c.desc?`<p class="sm">${esc(c.desc)}</p>`:''}<div class="cpop-a">${added?`<button type="button" class="btn on" data-pop-rm="${c.id}">넣음 · 빼기</button>`:`<button type="button" class="btn main" data-pop-add="${c.id}">넣기</button>`}${c.data?`<a class="btn" href="index.html?c=${c.id}#map">도시 보기</a>`:''}</div></div></div>`;
+ return cityPopupHtml(c,{added:isInRoute(c.id),addLabel:'넣기'});
 }
 function drawMapLayers(){
  const t=lastTimeline||timeline();
+ window.TransitMap?.drawRail?.(m,gRail);
  gRoute.clearLayers();
  const pts=t.stops.map(r=>[pt(r.s.c).lat,pt(r.s.c).lng]);
  if(pts.length>1){
@@ -257,21 +257,25 @@ function drawMapLayers(){
   return true;
  }).sort((a,b)=>(Boolean(b.data)-Boolean(a.data))||(tierRank(a.kind)-tierRank(b.kind)));
 
+ const allDotBoxes=[...dotBoxes];
  for(const c of visible){
   const q=m.latLngToContainerPoint([c.lat,c.lng]);
+  allDotBoxes.push([q.x,q.y,14,14]);
   const nw=Math.min(110,c.name.length*11+18);
   const labelBox=[q.x+nw/2+4,q.y,nw,22];
   const showLabel=!put.some(p=>boxesOverlap(p,labelBox));
   if(showLabel)put.push(labelBox);
+  put.push([q.x,q.y,14,14]);
   const mk=L.marker([c.lat,c.lng],{
    title:c.name,
    zIndexOffset:c.data?300:c.kind==='대도시'?200:100,
    icon:L.divIcon({className:'cdm',iconSize:[12,12],html:`<i class="${c.data?'ok':''}"></i>${showLabel?`<span>${esc(c.name)}</span>`:''}`})
   }).addTo(gCand);
-  mk.on('click',()=>openMapPopup(m,[c.lat,c.lng],popupHtml(c),{maxWidth:260,className:'cp-wrap',autoPanPaddingTopLeft:[8,8],autoPanPaddingBottomRight:[56,24]}));
+  mk.on('click',()=>openMapPopup(m,[c.lat,c.lng],popupHtml(c),{maxWidth:270,className:'cp-wrap',autoPanPaddingTopLeft:[8,8],autoPanPaddingBottomRight:[56,24]}));
  }
+ window.TransitMap?.drawStops?.(m,gStops,window.TRANSIT?.stops,{put,dotBoxes:allDotBoxes,showBusMinZoom:7,nameMinZoom:11});
 }
-m.on('moveend zoomend',drawMapLayers);
+m.on('moveend',drawMapLayers);m.on('railbase',()=>window.TransitMap?.drawRail?.(m,gRail));
 $('.mp').addEventListener('click',e=>{
  const add=e.target.closest('[data-pop-add]');
  if(add){m.closePopup();insertCity(add.dataset.popAdd,gapIdx);return}
@@ -559,8 +563,8 @@ $('.reorder').addEventListener('click',e=>{
 
 const again=()=>{save();const s=$('.tl').scrollTop,y=scrollY;const p=draw();$('.tl').scrollTop=s;scrollTo(0,y);return p};
 const SEA_BOUNDS=[[1,97],[21,110]];
-const fit=p=>p.length<2?m.fitBounds(SEA_BOUNDS,{padding:[20,20]}):m.fitBounds(L.latLngBounds(p).pad(.08),{maxZoom:7,paddingTopLeft:[24,28],paddingBottomRight:[24,44]});
-fit(draw());
+const fit=(p,anim=true)=>p.length<2?m.fitBounds(SEA_BOUNDS,{padding:[20,20],animate:anim}):m.fitBounds(L.latLngBounds(p).pad(.08),{maxZoom:7,paddingTopLeft:[24,28],paddingBottomRight:[24,44],animate:anim});
+fit(draw(),false);
 window.TripSync?.init?.({
  onRedraw:()=>{const s=$('.tl').scrollTop;draw();$('.tl').scrollTop=s},
  canRedraw:()=>!pickerOpen&&!reorderOpen&&!roDrag,

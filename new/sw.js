@@ -1,25 +1,27 @@
 /* 새 여행 화면(new/) 전용 Service Worker. 기존 /trip-planner/ 앱과 캐시는 건드리지 않는다. */
 const CACHE_PREFIX = 'trip-new-';
-const CACHE_VERSION = '4a96612e6d';
+const CACHE_VERSION = '4976b4c981';
 const SHELL_FILES = [
-  './app.css?v=4a96612e6d',
-  './app.js?v=4a96612e6d',
-  './common.js?v=4a96612e6d',
-  './data/bangkok.js?v=4a96612e6d',
-  './data/cities.js?v=4a96612e6d',
-  './data/ho-chi-minh.js?v=4a96612e6d',
-  './data/kuala-lumpur.js?v=4a96612e6d',
-  './data/luang-prabang.js?v=4a96612e6d',
-  './data/siem-reap.js?v=4a96612e6d',
-  './data/trip.js?v=4a96612e6d',
+  './app.css?v=4976b4c981',
+  './app.js?v=4976b4c981',
+  './common.js?v=4976b4c981',
+  './data/bangkok.js?v=4976b4c981',
+  './data/cities.js?v=4976b4c981',
+  './data/ho-chi-minh.js?v=4976b4c981',
+  './data/kuala-lumpur.js?v=4976b4c981',
+  './data/luang-prabang.js?v=4976b4c981',
+  './data/siem-reap.js?v=4976b4c981',
+  './data/transit.js?v=4976b4c981',
+  './data/trip.js?v=4976b4c981',
   './icon.svg',
   './index.html',
-  './locate.js?v=4a96612e6d',
+  './locate.js?v=4976b4c981',
   './manifest.webmanifest',
-  './offline.js?v=4a96612e6d',
-  './story.js?v=4a96612e6d',
-  './sync.js?v=4a96612e6d',
-  './trip.js?v=4a96612e6d'
+  './offline.js?v=4976b4c981',
+  './story.js?v=4976b4c981',
+  './sync.js?v=4976b4c981',
+  './transit.js?v=4976b4c981',
+  './trip.js?v=4976b4c981'
 ];
 const PHOTO_FILES = [
   './photos/bangkok-ann-kua-gai/1.jpg?v=5afe17be',
@@ -303,8 +305,6 @@ const PHOTO_FILES = [
   './photos/ho-chi-minh-an-hoi-bronze/2.jpg?v=82edfda2',
   './photos/ho-chi-minh-an-hoi-bronze/3.jpg?v=d350c2a6',
   './photos/ho-chi-minh-an-hoi-bronze/7.jpg?v=7bbd22b9',
-  './photos/ho-chi-minh-ba-den-mountain/2.jpg?v=020bac0a',
-  './photos/ho-chi-minh-ba-den-mountain/3.jpg?v=b8dbda95',
   './photos/ho-chi-minh-ba-den-mountain/4.jpg?v=e5afb876',
   './photos/ho-chi-minh-ba-ghien/2.jpg?v=3020c865',
   './photos/ho-chi-minh-ba-ghien/5.jpg?v=4615d2ec',
@@ -356,8 +356,6 @@ const PHOTO_FILES = [
   './photos/ho-chi-minh-can-gio-monkey/3.jpg?v=d296b69f',
   './photos/ho-chi-minh-can-gio-monkey/4.jpg?v=d7e58f0c',
   './photos/ho-chi-minh-cao-dai-holy-see/3.jpg?v=267ee9c7',
-  './photos/ho-chi-minh-cao-dai-holy-see/5.jpg?v=61ea595f',
-  './photos/ho-chi-minh-cao-dai-holy-see/8.jpg?v=275f9e54',
   './photos/ho-chi-minh-cha-tam/2.jpg?v=1ca75365',
   './photos/ho-chi-minh-cha-tam/3.jpg?v=4810cced',
   './photos/ho-chi-minh-cha-tam/4.jpg?v=97874855',
@@ -365,8 +363,6 @@ const PHOTO_FILES = [
   './photos/ho-chi-minh-com-tam-de-tham/1.jpg?v=5ede17b3',
   './photos/ho-chi-minh-commando/1.jpg?v=01a7811a',
   './photos/ho-chi-minh-commando/2.jpg?v=f471c972',
-  './photos/ho-chi-minh-con-phung/1.jpg?v=7f08c312',
-  './photos/ho-chi-minh-con-phung/2.jpg?v=635a88be',
   './photos/ho-chi-minh-con-phung/4.jpg?v=25e1fd04',
   './photos/ho-chi-minh-cu-chi-dinh/3.jpg?v=0bc35023',
   './photos/ho-chi-minh-cu-chi-dinh/4.jpg?v=1c617b4f',
@@ -504,8 +500,6 @@ const PHOTO_FILES = [
   './photos/ho-chi-minh-vinh-khanh/1.jpg?v=2c407aa2',
   './photos/ho-chi-minh-vinh-khanh/4.jpg?v=e0d9b5d9',
   './photos/ho-chi-minh-vinh-khanh/5.jpg?v=c7cbc356',
-  './photos/ho-chi-minh-vinh-trang-pagoda/4.jpg?v=858cf3bc',
-  './photos/ho-chi-minh-vinh-trang-pagoda/6.jpg?v=f7587593',
   './photos/ho-chi-minh-vinh-trang-pagoda/7.jpg?v=6e21bb58',
   './photos/ho-chi-minh-war-remnants-museum/1.jpg?v=93a4cd13',
   './photos/ho-chi-minh-war-remnants-museum/3.jpg?v=bc4f196c',
@@ -1158,9 +1152,9 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function' &
   const getShellList = () => {
     const list = SHELL_FILES.filter(f => f && f !== '__SHELL_FILES__');
     return list.length ? list : [
-      './index.html', './app.css', './common.js', './story.js', './app.js', './trip.js',
-      './offline.js', './locate.js', './manifest.webmanifest', './icon.svg',
-      './data/trip.js', './data/cities.js'
+      './index.html', './app.css', './common.js', './transit.js', './story.js', './app.js', './trip.js',
+      './offline.js', './locate.js', './sync.js', './manifest.webmanifest', './icon.svg',
+      './data/trip.js', './data/cities.js', './data/transit.js'
     ];
   };
 

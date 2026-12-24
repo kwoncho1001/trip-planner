@@ -213,6 +213,7 @@ function seeGroup(tier){
 }
 function seePin(tier,zoom,opts={}){
  if(opts?.hot||opts?.day)return 'name';
+ if(zoom<=10)return 'dot'; // 도시끼리 보는 거리에서는 근처 도시가 먼저 보인다
  if(zoom<14)return tier===1?'photo':'dot';
  if(zoom<15)return tier===1?'name':tier===2?'photo':'dot';
  return 'name';
@@ -595,7 +596,22 @@ function clusterPins(points,radiusPx=36){
  }
  return out;
 }
-const TripLogic={km,dist,won,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,priceText,placeView,findPlaceDay,movePlaceToDay,clusterPins};
+function nearbyCities(cityId,citiesMap,opts={}){
+ const maxKm=opts.maxKm??120,nearKm=opts.nearKm??55;
+ const self=citiesMap?.[cityId];
+ const center=opts.center||(self?{lat:self.lat,lng:self.lng}:null);
+ if(!center||center.lat==null||center.lng==null)return [];
+ const out=[];
+ for(const c of Object.values(citiesMap||{})){
+  if(!c||c.id===cityId||c.lat==null||c.lng==null)continue;
+  const d=km(center,c);
+  if(d>maxKm)continue;
+  if((c.kind==='마을'||c.kind==='자연지역')&&d<=nearKm)continue;
+  out.push({...c,distKm:d});
+ }
+ return out.sort((a,b)=>a.distKm-b.distKm);
+}
+const TripLogic={km,dist,won,mergeCities,nearbyCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,priceText,placeView,findPlaceDay,movePlaceToDay,clusterPins};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */
@@ -686,6 +702,12 @@ function loadLibertyStyle(overview=false){
   _libertyStylePromises[key]=_libertyStylePromises.raw.then(st=>{
    const layers=(st.layers||[]).map(l=>{
     const copy={...l};
+    if(/_major_rail(_hatching)?$/.test(copy.id)){
+     const hatch=copy.id.endsWith('hatching');
+     copy.minzoom=11;
+     copy.paint=hatch?{'line-color':'#fff','line-dasharray':[3,4],'line-width':['interpolate',['linear'],['zoom'],11,1.2,16,2.4]}:{'line-color':'#3c413e','line-width':['interpolate',['linear'],['zoom'],11,2.8,16,5]};
+    }
+    if(!overview&&copy['source-layer']==='place'&&/city|town|capital/.test(copy.id))copy.minzoom=11; // 멀리서는 근처 도시 이름을 직접 쓴다
     if(copy.type==='background'){
      copy.paint={...(copy.paint||{}),'background-color':'#edeae2'};
     }
@@ -727,13 +749,13 @@ var tiles=(m,opts={})=>{
  const clear=()=>{if(curLayer){try{m.removeLayer(curLayer)}catch{}curLayer=null}};
  const apply=mode=>{
   if(curMode===mode&&curLayer)return;
-  curMode=mode;const my=++seq;clear();
-  if(mode==='sat'){curLayer=esriSat(m);return}
+  curMode=mode;m._railInBase=false;const my=++seq;clear();
+  if(mode==='sat'){curLayer=esriSat(m);m.fire('railbase');return}
   if(hasWebGL()&&typeof L.maplibreGL==='function'){
    loadLibertyStyle(Boolean(opts.overview)).then(style=>{
     if(my!==seq||!m._container)return;
     try{
-     curLayer=L.maplibreGL({style,attribution:'© OpenFreeMap, OpenStreetMap'}).addTo(m);
+     curLayer=L.maplibreGL({style,attribution:'© OpenFreeMap, OpenStreetMap'}).addTo(m);m._railInBase=true;m.fire('railbase');
     }catch{curLayer=esriStreet(m)}
    }).catch(()=>{if(my===seq&&m._container)curLayer=esriStreet(m)});
   }else{
@@ -746,6 +768,20 @@ var tiles=(m,opts={})=>{
 };
 // 지도가 움직이면 핀을 모두 다시 그린다. 창을 핀에 붙이면 함께 지워지므로 지도에 바로 띄운다
 var openMapPopup=(m,ll,html,opts)=>L.popup(opts).setLatLng(ll).setContent(html).openOn(m);
+var cityPopupHtml=(c,opts={})=>{
+ const added=Boolean(opts.added),addLabel=opts.addLabel||'넣기';
+ const img=c.photos?.[0]?`<img class="cpop-im" src="${c.photos[0]}" alt="${esc(c.name)}">`:'';
+ const distStr=opts.distKm!=null?`${Math.round(opts.distKm)}km`:'';
+ const tags=[distStr,c.country,c.data?'도시 화면 있음':'',isFamilyCity(c)?'가족 여행에 있음':''].filter(Boolean).join(' · ');
+ const stops=(opts.stops||window.TRANSIT?.stops||[]).filter(s=>s.city===c.id);
+ const rails=stops.filter(s=>s.kind==='rail').map(s=>s.name);
+ const buses=stops.filter(s=>s.kind==='bus').map(s=>s.name);
+ const stLines=[rails.length?`기차역: ${rails.join(', ')}`:'',buses.length?`버스터미널: ${buses.join(', ')}`:''].filter(Boolean);
+ const stHtml=stLines.length?`<div class="cpop-st sm sub">${stLines.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:'';
+ const kfHtml=c.knownFor?.length?`<p class="cpop-kf sm"><span class="sub">알려진 것:</span> ${esc(c.knownFor.join(', '))}</p>`:'';
+ const spotsHtml=c.spots?.length?`<div class="cpop-spots"><span class="sub sm">볼 곳</span>${c.spots.map(sp=>`<div class="cpop-sp">${sp.photo?`<img src="${sp.photo}" alt="${esc(sp.name)}">`:''}<div><b>${esc(sp.name)}</b>${sp.fee?`<span class="sub sm num"> · ${esc(sp.fee)}</span>`:''}${sp.why?`<p class="sm sub">${esc(sp.why)}</p>`:''}</div></div>`).join('')}</div>`:'';
+ return `<div class="cpop"><div class="cpop-scroll">${img}<div class="cpop-b"><b>${esc(c.name)}</b><span class="sub sm num">${esc(tags)}</span>${stHtml}${c.desc?`<p class="sm cpop-desc">${esc(c.desc)}</p>`:''}${kfHtml}${spotsHtml}</div></div><div class="cpop-a">${added?`<button type="button" class="btn on" data-pop-rm="${esc(c.id)}">넣음 · 빼기</button>`:`<button type="button" class="btn main" data-pop-add="${esc(c.id)}">${esc(addLabel)}</button>`}${c.data?`<a class="btn" href="index.html?c=${esc(c.id)}#map">도시 보기</a>`:''}</div></div>`;
+};
 var addMapToggle=(m,container)=>{
  const box=document.createElement('div');
  box.className='mtog';
