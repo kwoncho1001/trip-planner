@@ -114,7 +114,7 @@ function pins(m,g,items,o){g.clearLayers();const put=[],r={},z=m.getZoom(),B=m.g
   if(HOV){k.on('click',()=>o.pick(p.id));k.bindTooltip(tip(p),{direction:'top',offset:[0,-h/2],className:'tip',opacity:1})}
   else k.on('click',()=>tapCard(m,p))
   r[p.id]=k}return r}
-function areaMap(el,l){el.innerHTML='<div class="map"></div>';const m=L.map(el.firstChild,{zoomControl:false,dragging:!phone()});m.attributionControl.setPrefix('');L.control.zoom({position:'topright',zoomInTitle:'확대',zoomOutTitle:'축소'}).addTo(m);const g=L.layerGroup().addTo(m);m.fitBounds(L.latLngBounds(l.map(p=>[p.lat,p.lng])).pad(.12),{maxZoom:16});tiles(m);const dr=()=>pins(m,g,l,{pick:i=>location.hash='#info/l/'+kindOf(by[i])+'/'+i});dr();m.on('moveend',dr);figMaps.push(()=>m.remove())}
+function areaMap(el,l){el.innerHTML='<div class="map"></div>';const m=L.map(el.firstChild,{zoomControl:false,dragging:!phone()});m.attributionControl.setPrefix('');L.control.zoom({position:'topright',zoomInTitle:'확대',zoomOutTitle:'축소'}).addTo(m);const g=L.layerGroup().addTo(m);m.fitBounds(L.latLngBounds(l.map(p=>[p.lat,p.lng])).pad(.12),{maxZoom:16});tiles(m);let dead=false;const dr=()=>{if(dead||!m._container)return;pins(m,g,l,{pick:i=>location.hash='#info/l/'+kindOf(by[i])+'/'+i})};dr();m.on('moveend',dr);figMaps.push(()=>{dead=true;m.off('moveend',dr);try{m.stop()}catch{}try{m.remove()}catch{}})}
 /* 알아보기 */
 const ORDER=['도착과 출발','오토바이로 다녀도 되나','오토바이를 두고 갈 때','돈','음식','시기','안전·법·예절','앱','근교'].filter(k=>D.info[k]);
 const TITLE={'오토바이로 다녀도 되나':'오토바이','오토바이를 두고 갈 때':'대중교통'};

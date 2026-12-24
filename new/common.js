@@ -354,6 +354,14 @@ function resolveStoryLabels(items){
  }
  return out;
 }
+function storyLabel(layer,place){
+ if(!layer)return '';
+ if(layer.pin){
+  const nm=place?.name||'';
+  return nm.split('(')[0].replace('왕궁과 왓프라깨우','왕궁').trim();
+ }
+ return layer.label||'';
+}
 function hasMissingItem(p,what){return Array.isArray(p?.missing)&&p.missing.some(m=>m&&m.what===what)}
 function missingText(p){
  const hint=p?.phone?'전화로 묻습니다.':p?.web?'누리집에서 확인합니다.':'';
@@ -378,7 +386,7 @@ function priceText(p,ctx={}){
   if(a.tag==='0')return '수수료 없음';
   return a.tag?`수수료 ${a.tag}`:'';
  }
- if(k==='eat')return p.menu?.length?`${fmtPriceStr(p.menu[0].price)}${cur}부터`.replace(new RegExp(`~[\\d,]+${cur}`),cur):(p.fee||'');
+ if(k==='eat')return p.fee||(p.menu?.length?`${fmtPriceStr(p.menu[0].price)}${cur}`:'');
  if(k==='see'){
   if(Array.isArray(p.fees)&&p.fees.length){
    const adult=p.fees.find(f=>/어른/.test(f.who||''))||p.fees[0];
@@ -458,7 +466,7 @@ function pickTripLabelDir(q,cw,ch,put,mapSize,avoidBoxes){
  for(const c of dirs){const b=[c[1],c[2],cw,ch];if(!hitsPut(b))return c}
  return dirs[0];
 }
-const TripLogic={km,dist,won,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,priceText,placeView};
+const TripLogic={km,dist,won,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,priceText,placeView};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */
