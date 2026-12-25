@@ -182,7 +182,7 @@ function insertCityInStops(stops,id,getPt,atIdx,opts){
  list.forEach(s=>s.leg=null);
  return {stops:list,inserted:true,idx};
 }
-function defaultBedPrice(D,cityCfg){
+function defaultBedPrice(D,cityCfg,allCities){
  if(typeof cityCfg?.bed==='number'&&Number.isFinite(cityCfg.bed)&&cityCfg.bed>0){
   return {krw:cityCfg.bed,count:0,mostlyNote:false,isCheapMedian:false,desc:'숙소는 보통 값으로 계산'};
  }
@@ -196,8 +196,19 @@ function defaultBedPrice(D,cityCfg){
   return {krw,count:cheap.length,mostlyNote,isCheapMedian:true,desc};
  }
  const beds=D?.beds||[];
- const krw=beds[Math.floor(beds.length/2)]||0;
- return {krw,count:beds.length,mostlyNote:false,isCheapMedian:false,desc:'숙소는 보통 값으로 계산'};
+ if(beds.length){
+  const krw=beds[Math.floor(beds.length/2)]||0;
+  if(krw>0)return {krw,count:beds.length,mostlyNote:false,isCheapMedian:false,desc:'숙소는 보통 값으로 계산'};
+ }
+ const others=Object.values(allCities||{}).filter(x=>x&&x!==cityCfg&&x.id!==cityCfg?.id&&typeof x.bed==='number'&&Number.isFinite(x.bed)&&x.bed>0);
+ const sameCountry=cityCfg?.country?others.filter(x=>x.country===cityCfg.country):[];
+ const pool=sameCountry.length?sameCountry:others;
+ if(pool.length){
+  const krw=Math.round(median(pool.map(x=>x.bed)));
+  const desc=sameCountry.length?`${cityCfg.country} 다른 도시 숙소 값 빌림`:'다른 도시 숙소 값 빌림';
+  return {krw,count:pool.length,mostlyNote:false,isCheapMedian:false,borrowed:true,desc};
+ }
+ return {krw:15000,count:0,mostlyNote:false,isCheapMedian:false,borrowed:true,desc:'다른 도시 숙소 값 빌림'};
 }
 function missingBudgetItems(tl,cities,nameOf){
  const items=[];
@@ -460,7 +471,7 @@ function missingText(p){
  const hint=p?.phone?'전화로 묻습니다.':p?.web?'누리집에서 확인합니다.':'';
  return hint?`못 찾았습니다. ${hint}`:'못 찾았습니다.';
 }
-const CUR_UNITS={밧:39.5,동:0.055,링깃:350,낍:0.066,달러:1450,리엘:1450/4000};
+const CUR_UNITS={싱가포르달러:1130,밧:39.5,동:0.055,링깃:350,낍:0.066,달러:1450,리엘:1450/4000};
 function fmtPriceStr(s){return String(s).replace(/\d+/g,x=>Number(x)>=1000?Number(x).toLocaleString():x)}
 function fmtCurVal(n,cur){return (cur==='밧'&&n<1000?String(n):Number(n).toLocaleString())+(cur||'밧')}
 function feeLine(f,cur,unit){
@@ -605,6 +616,19 @@ function clusterPins(points,radiusPx=36){
  }
  return out;
 }
+function calcCityCost(C,D,p,n,custom,allCities){
+ const pl=D.places,ids=[...new Set(p.days.flatMap(d=>d.ids))].filter(i=>pl[i]),N=n??0,base=(custom||[]).find(x=>x.id===p.base)||pl[p.base],defBed=defaultBedPrice(D,C,allCities),bed=base?.krw||defBed.krw;
+ const eats=ids.filter(i=>pl[i].k==='eat'),known=eats.filter(i=>pl[i].v),see=ids.filter(i=>pl[i].k==='see'),ps=C.pass,pd=ps?p.days.filter(d=>d.ids.some(i=>pl[i]&&ps.ids.includes(i))).length:0,step=pd?ps.steps.find(s=>s[0]>=pd)||ps.steps.at(-1):null;
+ const mealKrw=Number.isFinite(C.mealKrw)?C.mealKrw:0;
+ const hasBike=Boolean(C.bike)&&Number.isFinite(C.bikeKrw)&&C.bikeKrw>0;
+ const bikeKrw=hasBike?C.bikeKrw:0;
+ const meals=known.filter(i=>pl[i].meal).length,rest=Math.max(0,N*3-meals),food=rest*mealKrw+known.reduce((a,i)=>a+pl[i].v,0),fee=see.reduce((a,i)=>a+(pl[i].v||0),0)+(step?step[2]:0),bikeN=hasBike?Math.min(p.bike??N,N):0;
+ const unknown=[...see.filter(i=>pl[i].v==null&&!ps?.ids.includes(i)),...eats.filter(i=>!pl[i].v)].map(i=>pl[i].name);
+ const rows=[['숙소',bed*N,`${base?`${base.name} ${base.priceNote?'최저 ':''}`:`${defBed.desc} · `}${bed.toLocaleString()}원 × ${N}박`],['밥',food,`${known.length?`담은 식당 ${known.length}곳 + `:''}한 끼 ${C.meal} × ${rest}끼`]];
+ if(hasBike)rows.push(['오토바이',bikeN*bikeKrw,`하루 ${C.bike} × ${bikeN}일`]);
+ rows.push(['입장료',fee,see.length?`담은 볼 곳 ${see.length}곳${step?`, 앙코르 ${step[0]}일권 ${step[1]}`:''}`:'담은 볼 곳 없음']);
+ return{rows,sum:rows.reduce((a,r)=>a+r[1],0),perDay:bed+3*mealKrw+bikeKrw,unknown,bikeN,N,placed:ids.length,defBed};
+}
 const MAP_ZOOM_OPTS={zoomSnap:0,zoomDelta:0.5};
 function wheelEventToZoomDelta(e){
  let dy=Number(e?.deltaY)||0;
@@ -614,7 +638,7 @@ function wheelEventToZoomDelta(e){
  if(e.ctrlKey)return Math.max(-0.5,Math.min(0.5,-dy/100));
  return Math.max(-0.5,Math.min(0.5,-dy/360));
 }
-const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins};
+const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins,calcCityCost};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */
@@ -952,11 +976,6 @@ function timeline(){let day=START,prev='home',seg={from:START,to:null,nights:0,m
  for(const g of segs)g.left=g.to-g.from-g.move-g.nights;return{stops:out,home,segs}}
 
 /* 예상 금액: 숙소 + 밥 + 오토바이 + 입장료. 도시 사이 이동은 따로 센다 */
-function cost(c,n){const C=T.cities[c],D=C?.data;if(!D)return null;const p=plan0(c),pl=D.places,ids=[...new Set(p.days.flatMap(d=>d.ids))].filter(i=>pl[i]),N=n??0,custom=getCityCustomStays(c),base=custom.find(x=>x.id===p.base)||pl[p.base],defBed=defaultBedPrice(D,C),bed=base?.krw||defBed.krw;
- const eats=ids.filter(i=>pl[i].k==='eat'),known=eats.filter(i=>pl[i].v),see=ids.filter(i=>pl[i].k==='see'),ps=C.pass,pd=ps?p.days.filter(d=>d.ids.some(i=>pl[i]&&ps.ids.includes(i))).length:0,step=pd?ps.steps.find(s=>s[0]>=pd)||ps.steps.at(-1):null;
- const meals=known.filter(i=>pl[i].meal).length,rest=Math.max(0,N*3-meals),food=rest*C.mealKrw+known.reduce((a,i)=>a+pl[i].v,0),fee=see.reduce((a,i)=>a+(pl[i].v||0),0)+(step?step[2]:0),bikeN=Math.min(p.bike??N,N);
- const unknown=[...see.filter(i=>pl[i].v==null&&!ps?.ids.includes(i)),...eats.filter(i=>!pl[i].v)].map(i=>pl[i].name);
- const rows=[['숙소',bed*N,`${base?`${base.name} ${base.priceNote?'최저 ':''}`:`${defBed.desc} · `}${bed.toLocaleString()}원 × ${N}박`],['밥',food,`${known.length?`담은 식당 ${known.length}곳 + `:''}한 끼 ${C.meal} × ${rest}끼`],['오토바이',bikeN*C.bikeKrw,`하루 ${C.bike} × ${bikeN}일`],['입장료',fee,see.length?`담은 볼 곳 ${see.length}곳${step?`, 앙코르 ${step[0]}일권 ${step[1]}`:''}`:'담은 볼 곳 없음']];
- return{rows,sum:rows.reduce((a,r)=>a+r[1],0),perDay:bed+3*C.mealKrw+C.bikeKrw,unknown,bikeN,N,placed:ids.length}}
-var costRows=(k,c)=>`<div class="cr2 num">${k.rows.map(([a,v,t],i)=>`<div><span>${a}</span><span class="sub sm">${i===2&&c?`하루 ${T.cities[c].bike} × <button class="mini" data-bike="-1" aria-label="오토바이 하루 줄이기" ${k.bikeN?'':'disabled'}>−</button>${k.bikeN}일<button class="mini" data-bike="1" aria-label="오토바이 하루 늘리기" ${k.bikeN<k.N?'':'disabled'}>+</button>`:esc(t)}</span><b>${won(v)}</b></div>`).join('')}</div>${k.unknown.length?`<p class="sm sub">값을 몰라 빠진 곳: ${k.unknown.map(esc).join(', ')}</p>`:''}`;
+function cost(c,n){const C=T.cities[c],D=C?.data;if(!D)return null;return calcCityCost(C,D,plan0(c),n,getCityCustomStays(c),T.cities)}
+var costRows=(k,c)=>`<div class="cr2 num">${k.rows.map(([a,v,t])=>`<div><span>${a}</span><span class="sub sm">${a==='오토바이'&&c?`하루 ${T.cities[c].bike} × <button class="mini" data-bike="-1" aria-label="오토바이 하루 줄이기" ${k.bikeN?'':'disabled'}>−</button>${k.bikeN}일<button class="mini" data-bike="1" aria-label="오토바이 하루 늘리기" ${k.bikeN<k.N?'':'disabled'}>+</button>`:esc(t)}</span><b>${won(v)}</b></div>`).join('')}</div>${k.unknown.length?`<p class="sm sub">값을 몰라 빠진 곳: ${k.unknown.map(esc).join(', ')}</p>`:''}`;
 }
