@@ -5,7 +5,7 @@ const paras=t=>(t||[]).map(x=>`<p>${storyText(x)}</p>`).join(''),note=x=>x.note?
 const alt=src=>({'burmese-map':'버마 글자가 적힌 18세기 톤부리 그림 지도','khlong-1907':'배가 오가는 방콕 운하를 담은 1907년 엽서','sathon-1946':'가운데 운하와 양옆 길이 나란한 1946년 사톤 항공 사진','silom-1967':'차가 늘어선 1967년 씰롬 거리','yaowarat-1945':'전차가 선 1945년 야오와랏 거리','moto-taxi':'번호 조끼를 입고 기다리는 오토바이 택시 기사들'}[src.split('/').pop().split('?')[0].replace('.jpg','')]||(by[src.match(new RegExp(D.id+'-([\\w-]+)\\/'))?.[1]]?.name??''));
 /* 지도 그림판: 층 이름 목록을 주면 없는 것은 그리고 빠진 것은 지운다 */
 const layerPts=n=>{const l=D.layers[n];if(l.pin)return[[by[l.pin].lat,by[l.pin].lng]];if(l.dot)return[l.dot];const s=l.line||l.area;return typeof s==='string'?D.lines[s]:s};
-function stage(box){const m=L.map(box,{zoomControl:false,scrollWheelZoom:false,dragging:!phone(),touchZoom:true,doubleClickZoom:!phone(),zoomSnap:.25});m.attributionControl.setPrefix('');tiles(m,{raster:true});L.control.zoom({position:'topright',zoomInTitle:'확대',zoomOutTitle:'축소'}).addTo(m);m.setView([D.center.lat,D.center.lng],13);const on={},tags={};let last=null,dead=false,rafId=0;
+function stage(box){const m=createMap(box,{zoomControl:false,scrollWheelZoom:false,dragging:!phone(),touchZoom:true,doubleClickZoom:!phone()});m.attributionControl.setPrefix('');tiles(m,{raster:true});L.control.zoom({position:'topright',zoomInTitle:'확대',zoomOutTitle:'축소'}).addTo(m);m.setView([D.center.lat,D.center.lng],13);const on={},tags={};let last=null,dead=false,rafId=0;
  const tag=(n,ll,t,side,c)=>{const mk=L.marker(ll,{interactive:false,zIndexOffset:3000,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="tg ${side||'top'}" style="--c:${c}">${esc(t)}</span>`})});tags[n]={mk,ll,text:t,side:side||'top'};return mk};
  const layoutTags=()=>{
   if(dead||!m._container)return;

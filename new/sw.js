@@ -1,30 +1,30 @@
 /* 새 여행 화면(new/) 전용 Service Worker. 기존 /trip-planner/ 앱과 캐시는 건드리지 않는다. */
 const CACHE_PREFIX = 'trip-new-';
-const CACHE_VERSION = '5143e1cec4';
+const CACHE_VERSION = '9a006743fd';
 const SHELL_FILES = [
-  './app.css?v=5143e1cec4',
-  './app.js?v=5143e1cec4',
-  './common.js?v=5143e1cec4',
-  './data/bangkok.js?v=5143e1cec4',
-  './data/battambang.js?v=5143e1cec4',
-  './data/cities.js?v=5143e1cec4',
-  './data/ho-chi-minh.js?v=5143e1cec4',
-  './data/kampot.js?v=5143e1cec4',
-  './data/kuala-lumpur.js?v=5143e1cec4',
-  './data/luang-prabang.js?v=5143e1cec4',
-  './data/phnom-penh.js?v=5143e1cec4',
-  './data/siem-reap.js?v=5143e1cec4',
-  './data/transit.js?v=5143e1cec4',
-  './data/trip.js?v=5143e1cec4',
+  './app.css?v=9a006743fd',
+  './app.js?v=9a006743fd',
+  './common.js?v=9a006743fd',
+  './data/bangkok.js?v=9a006743fd',
+  './data/battambang.js?v=9a006743fd',
+  './data/cities.js?v=9a006743fd',
+  './data/ho-chi-minh.js?v=9a006743fd',
+  './data/kampot.js?v=9a006743fd',
+  './data/kuala-lumpur.js?v=9a006743fd',
+  './data/luang-prabang.js?v=9a006743fd',
+  './data/phnom-penh.js?v=9a006743fd',
+  './data/siem-reap.js?v=9a006743fd',
+  './data/transit.js?v=9a006743fd',
+  './data/trip.js?v=9a006743fd',
   './icon.svg',
   './index.html',
-  './locate.js?v=5143e1cec4',
+  './locate.js?v=9a006743fd',
   './manifest.webmanifest',
-  './offline.js?v=5143e1cec4',
-  './story.js?v=5143e1cec4',
-  './sync.js?v=5143e1cec4',
-  './transit.js?v=5143e1cec4',
-  './trip.js?v=5143e1cec4'
+  './offline.js?v=9a006743fd',
+  './story.js?v=9a006743fd',
+  './sync.js?v=9a006743fd',
+  './transit.js?v=9a006743fd',
+  './trip.js?v=9a006743fd'
 ];
 const PHOTO_FILES = [
   './photos/bangkok-ann-kua-gai/1.jpg?v=5afe17be',

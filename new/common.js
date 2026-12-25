@@ -136,6 +136,17 @@ const KIND_MAP={'오토바이 대여':'rent'};
 const GROUP_KEY={'볼 곳':'see','먹는 곳':'eat','자는 곳':'bed'};
 const MAX_STAY_KRW=10000;
 const CUSTOM_STAYS_KEY='trip-drafts-stays';
+const TRIPCOM_CITY_IDS={battambang:4537,'siem-reap':1369,'phnom-penh':303,kampot:36149,'ho-chi-minh':301,'luang-prabang':3677,'kuala-lumpur':315,bangkok:359};
+function ymd(n){return new Date(n*864e5).toISOString().slice(0,10)}
+function tripComStayUrl(city,arrive,leave){
+ const cid=TRIPCOM_CITY_IDS[city];
+ if(!cid)return '';
+ let url=`https://kr.trip.com/hotels/list?city=${cid}&adult=1&crn=1&curr=KRW&locale=ko-KR`;
+ if(typeof arrive==='number'&&typeof leave==='number'&&Number.isFinite(arrive)&&Number.isFinite(leave)&&leave-arrive>=1){
+  url+=`&checkin=${ymd(arrive)}&checkout=${ymd(leave)}`;
+ }
+ return url;
+}
 function kindOf(p){return GROUP_KEY[p?.group]||KIND_MAP[p?.kind]||'etc'}
 function foldText(s){
  return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase();
@@ -594,7 +605,16 @@ function clusterPins(points,radiusPx=36){
  }
  return out;
 }
-const TripLogic={km,dist,won,CUR_UNITS,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins};
+const MAP_ZOOM_OPTS={zoomSnap:0,zoomDelta:0.5};
+function wheelEventToZoomDelta(e){
+ let dy=Number(e?.deltaY)||0;
+ if(!dy)return 0;
+ if(e.deltaMode===1)dy*=40;
+ else if(e.deltaMode===2)dy*=800;
+ if(e.ctrlKey)return Math.max(-0.5,Math.min(0.5,-dy/100));
+ return Math.max(-0.5,Math.min(0.5,-dy/360));
+}
+const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */
@@ -726,6 +746,129 @@ function esriSat(m){
  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri, Maxar, Earthstar'}).addTo(g);
  return g;
 }
+var createMap=(el,opts={})=>{
+ const enableWheel=opts.scrollWheelZoom!==false;
+ const enableDbl=opts.doubleClickZoom!==false;
+ const m=L.map(el,{...MAP_ZOOM_OPTS,...opts,scrollWheelZoom:false,doubleClickZoom:false});
+ const reducedMotion=()=>typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+ const clampZoom=z=>{
+  const minZ=typeof m.getMinZoom==='function'?m.getMinZoom():0;
+  const maxZ=typeof m.getMaxZoom==='function'?m.getMaxZoom():22;
+  return Math.max(minZ,Math.min(maxZ,z));
+ };
+ const centerForAnchor=(latlng,pt,z)=>{
+  const half=m.getSize().divideBy(2);
+  const offset=pt.subtract(half);
+  const px=m.project(latlng,z);
+  return m.unproject(px.subtract(offset),z);
+ };
+ const DUR=200;
+ let rafId=0,animating=false,startZoom=0,targetZoom=null,startTime=0,anchorPt=null,anchorLatLng=null;
+ const stopZoom=(fireEnd=false)=>{
+  if(rafId){cancelAnimationFrame(rafId);rafId=0}
+  const was=animating;
+  animating=false;
+  targetZoom=null;
+  anchorPt=null;
+  anchorLatLng=null;
+  if(was&&fireEnd&&m._container)m._moveEnd(true);
+ };
+ const applyFrame=z=>{
+  const c=anchorLatLng&&anchorPt?centerForAnchor(anchorLatLng,anchorPt,z):m.getCenter();
+  m._move(c,z);
+  m.fire('viewreset');
+ };
+ const tick=now=>{
+  rafId=0;
+  if(!animating||!m._container){stopZoom(false);return}
+  const t=Math.min(1,(now-startTime)/DUR);
+  const ease=1-Math.pow(1-t,3);
+  const z=t>=1?targetZoom:startZoom+(targetZoom-startZoom)*ease;
+  applyFrame(z);
+  if(t>=1||Math.abs(targetZoom-z)<0.0005){
+   if(z!==targetZoom)applyFrame(targetZoom);
+   stopZoom(true);
+  }else{
+   rafId=requestAnimationFrame(tick);
+  }
+ };
+ const addZoom=(delta,pt=null)=>{
+  if(!delta||!m._container)return m;
+  const cur=m.getZoom();
+  const base=animating&&targetZoom!==null?targetZoom:cur;
+  const next=clampZoom(Math.round((base+delta)*10000)/10000);
+  if(Math.abs(next-cur)<0.0001&&!animating)return m;
+  if(pt){
+   // 커서가 그대로면 처음 잡은 좌표를 유지한다. 칸마다 다시 재면 반올림 오차가 쌓인다
+   if(!(animating&&anchorPt&&anchorPt.distanceTo(pt)<2)){
+    anchorPt=pt;
+    anchorLatLng=m.containerPointToLatLng(pt);
+   }
+  }else{
+   anchorPt=null;
+   anchorLatLng=null;
+  }
+  if(reducedMotion()){
+   stopZoom(false);
+   m._moveStart(true,false);
+   applyFrame(next);
+   m._moveEnd(true);
+   return m;
+  }
+  if(!animating){
+   animating=true;
+   m._moveStart(true,false);
+  }
+  startZoom=cur;
+  targetZoom=next;
+  startTime=performance.now();
+  if(!rafId)rafId=requestAnimationFrame(tick);
+  return m;
+ };
+ m.zoomIn=function(delta){return addZoom(delta??(m.options.zoomDelta||0.5),null)};
+ m.zoomOut=function(delta){return addZoom(-(delta??(m.options.zoomDelta||0.5)),null)};
+ if(enableDbl){
+  m.on('dblclick',e=>{
+   const d=m.options.zoomDelta||0.5;
+   addZoom(e.originalEvent?.shiftKey?-d:d,e.containerPoint);
+  });
+ }
+ const container=m.getContainer();
+ const onWheel=e=>{
+  const d=wheelEventToZoomDelta(e);
+  e.preventDefault();
+  e.stopPropagation();
+  if(!d)return;
+  addZoom(d,m.mouseEventToContainerPoint(e));
+ };
+ // Leaflet 기본 키보드 확대는 움직이는 중의 입력을 버리므로 같은 addZoom으로 받는다
+ if(m.keyboard)m.keyboard._zoomKeys={};
+ const onKey=e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  const d=e.key==='+'||e.key==='='?1:e.key==='-'||e.key==='_'?-1:0;
+  if(!d)return;
+  e.preventDefault();
+  addZoom(d*(m.options.zoomDelta||0.5),null);
+ };
+ container.addEventListener('keydown',onKey);
+ const onTouchStart=e=>{if(e.touches&&e.touches.length>=2)stopZoom(true)};
+ if(enableWheel)container.addEventListener('wheel',onWheel,{passive:false});
+ container.addEventListener('touchstart',onTouchStart,{passive:true});
+ m.on('dragstart',()=>stopZoom(true));
+ m.on('unload',()=>{
+  stopZoom(false);
+  if(enableWheel)container.removeEventListener('wheel',onWheel);
+  container.removeEventListener('touchstart',onTouchStart);
+  container.removeEventListener('keydown',onKey);
+ });
+ for(const fn of ['setView','fitBounds','flyTo','stop']){
+  const orig=m[fn];
+  if(typeof orig==='function'){
+   m[fn]=function(...args){stopZoom(true);return orig.apply(this,args)};
+  }
+ }
+ return m;
+};
 var tiles=(m,opts={})=>{
  if(opts.raster)return esriStreet(m);
  let curLayer=null,curMode=null,seq=0;

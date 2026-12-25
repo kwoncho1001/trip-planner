@@ -12,7 +12,7 @@ const COUNTRIES=[...new Set(ALL_CITIES.map(c=>c.country).filter(Boolean))];
 const MAJOR=new Set(['대도시','중소도시']);
 
 $('#trip').innerHTML='<div class="slim-sum num" aria-live="polite" hidden></div><div class="mw"><div class="mp map"></div><button type="button" class="pane-tog r" data-fold="r"></button></div><section class="tl" aria-label="여행 일정"></section><aside class="picker" aria-label="도시 고르기" hidden></aside><aside class="reorder" aria-label="순서·박 수" hidden></aside>';
-const m=L.map($('.mp'),{zoomControl:false}).setView([12,103],5);
+const m=createMap($('.mp'),{zoomControl:false}).setView([12,103],5);
 m.attributionControl.setPrefix('');
 tiles(m,{overview:true});
 L.control.zoom({position:'bottomright'}).addTo(m);

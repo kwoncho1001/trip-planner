@@ -352,6 +352,7 @@ function createSyncClient(opts={}){
 
  let status='idle'; // idle | connected | syncing | offline | error | need-confirm
  let lastError='';
+ let lastErrorCode='';
  let authStopped=false;
  let damaged=false;
  let pushTimer=null;
@@ -370,10 +371,51 @@ function createSyncClient(opts={}){
   const c=getConfig();
   return Boolean(c.token&&c.gistId);
  }
- function setStatus(st,err=''){
+ function setStatus(st,err='',code=''){
   status=st;
   lastError=err;
-  opts.onStatus?.({status,error:lastError,lastSyncAt:loadMeta(storage).lastSyncAt,connected:isConnected(),authStopped,damaged});
+  lastErrorCode=err?(code||''):'';
+  opts.onStatus?.({status,error:lastError,errorCode:lastErrorCode,lastSyncAt:loadMeta(storage).lastSyncAt,connected:isConnected(),authStopped,damaged});
+ }
+
+ function getHeader(headers,name){
+  if(!headers)return null;
+  if(typeof headers.get==='function')return headers.get(name);
+  const low=name.toLowerCase();
+  for(const [k,v] of Object.entries(headers)){
+   if(k.toLowerCase()===low)return String(v);
+  }
+  return null;
+ }
+
+ function classifyHttpError(resStatus,headers){
+  if(resStatus===401){
+   const e=new Error('토큰이 맞지 않거나 만료됐습니다. 새 토큰으로 다시 연결해 주세요');
+   e.code='AUTH';
+   return e;
+  }
+  const rem=getHeader(headers,'x-ratelimit-remaining');
+  const retryAfter=getHeader(headers,'retry-after');
+  if(resStatus===429||(resStatus===403&&(rem==='0'||retryAfter!=null))){
+   const e=new Error('GitHub 요청 한도를 넘었습니다. 잠시 뒤 자동으로 다시 시도합니다');
+   e.code='RATE_LIMIT';
+   const sec=Number(retryAfter);
+   if(Number.isFinite(sec)&&sec>0)e.retryAfterMs=Math.min(120000,Math.max(1000,Math.round(sec*1000)));
+   return e;
+  }
+  if(resStatus===403){
+   const e=new Error('토큰에 gist 권한이 없습니다. gist 권한이 있는 새 토큰으로 다시 연결해 주세요');
+   e.code='PERM';
+   return e;
+  }
+  if(resStatus===404){
+   const e=new Error('동기화 저장소(Gist)를 찾을 수 없습니다');
+   e.code='NOT_FOUND';
+   return e;
+  }
+  const e=new Error(`GitHub 응답 ${resStatus}`);
+  e.code='HTTP';
+  return e;
  }
 
  async function api(token,path,reqOpts={}){
@@ -395,20 +437,8 @@ function createSyncClient(opts={}){
    e.code='NETWORK';
    throw e;
   }
-  if(res.status===401){
-   const e=new Error('토큰이 맞지 않거나 만료됐습니다');
-   e.code='AUTH';
-   throw e;
-  }
-  if(res.status===403||res.status===404){
-   const e=new Error('토큰에 gist 권한이 없습니다');
-   e.code='PERM';
-   throw e;
-  }
   if(!res.ok){
-   const e=new Error(`GitHub 응답 ${res.status}`);
-   e.code='HTTP';
-   throw e;
+   throw classifyHttpError(res.status,res.headers);
   }
   return res.json();
  }
@@ -437,40 +467,47 @@ function createSyncClient(opts={}){
  }
 
  function handleError(err,{allowRetry=true}={}){
-  if(err?.code==='AUTH'){
+  const code=err?.code||'';
+  if(code==='AUTH'||code==='PERM'){
    authStopped=true;
    clearRetry();
-   setStatus('error',err.message);
+   setStatus('error',err.message,code);
    return;
   }
-  if(err?.code==='DAMAGED'){
+  if(code==='NOT_FOUND'){
+   clearRetry();
+   setStatus('error',err.message,code);
+   return;
+  }
+  if(code==='DAMAGED'){
    damaged=true;
    clearRetry();
-   setStatus('error',err.message);
+   setStatus('error',err.message,code);
    return;
   }
-  if(err?.code==='STORAGE'){
+  if(code==='STORAGE'){
    clearRetry();
-   setStatus('error',err.message);
+   setStatus('error',err.message,code);
    return;
   }
-  if(err?.code==='NETWORK'){
-   setStatus('offline',err.message);
+  if(code==='NETWORK'){
+   setStatus('offline',err.message,code);
   }else{
-   setStatus('error',err?.message||'동기화에 실패했습니다');
+   setStatus('error',err?.message||'동기화에 실패했습니다',code||'HTTP');
   }
   if(allowRetry&&!authStopped&&!damaged&&isConnected()){
-   scheduleRetry();
+   scheduleRetry(err?.retryAfterMs);
   }
  }
 
  function clearRetry(){
   if(retryTimer){clearScheduleFn(retryTimer);retryTimer=null}
  }
- function scheduleRetry(){
+ function scheduleRetry(overrideMs){
   clearRetry();
-  const d=retryDelay;
-  retryDelay=Math.min(120000,retryDelay*2);
+  const hasOverride=Number.isFinite(overrideMs)&&overrideMs>0;
+  const d=hasOverride?overrideMs:retryDelay;
+  if(!hasOverride)retryDelay=Math.min(120000,retryDelay*2);
   retryTimer=scheduleFn(()=>{
    retryTimer=null;
    if(isConnected()&&!authStopped&&!damaged)syncNow({auto:true});
@@ -537,12 +574,19 @@ function createSyncClient(opts={}){
 
  async function patchRemote(token,gistId,doc,keepalive=false){
   const body=JSON.stringify({files:{[SYNC_FILE]:{content:JSON.stringify(doc,null,1)}}});
-  await api(token,`/gists/${gistId}`,{method:'PATCH',body,keepalive});
+  try{
+   await api(token,`/gists/${gistId}`,{method:'PATCH',body,keepalive});
+  }catch(err){
+   // 읽기는 됐는데 쓰기만 404면 저장소가 없는 것이 아니라 gist 권한이 없는 토큰이다
+   if(err?.code==='NOT_FOUND')throw classifyHttpError(403);
+   throw err;
+  }
  }
 
  async function connect(token){
   token=String(token||'').trim();
   if(!token)throw new Error('토큰을 넣어 주세요');
+  const wasAuthStopped=authStopped&&isConnected();
   authStopped=false;
   damaged=false;
   retryDelay=5000;
@@ -600,6 +644,7 @@ function createSyncClient(opts={}){
    if(!r.ok&&r.error)throw r.error;
    return gistId;
   }catch(err){
+   if(wasAuthStopped)authStopped=true;
    handleError(err,{allowRetry:false});
    throw err;
   }
@@ -864,7 +909,7 @@ function createSyncClient(opts={}){
   flushKeepalive,
   flushDeferred,
   undoLastReplace,
-  getStatus:()=>({status,error:lastError,lastSyncAt:loadMeta(storage).lastSyncAt,connected:isConnected(),authStopped,damaged}),
+  getStatus:()=>({status,error:lastError,errorCode:lastErrorCode,lastSyncAt:loadMeta(storage).lastSyncAt,connected:isConnected(),authStopped,damaged}),
  };
 }
 
@@ -955,6 +1000,7 @@ if(typeof window!=='undefined'){
 
  function renderHeaderStatus(st){
   shownStatus=st.status;
+  const errLabel=st.authStopped?'다시 연결':'동기화 오류';
   const btn=document.getElementById('sync-btn');
   if(btn){
    if(!st.connected){
@@ -966,7 +1012,7 @@ if(typeof window!=='undefined'){
      connected:['ok','연결됨'],
      syncing:['ing','맞추는 중'],
      offline:['off','오프라인'],
-     error:['err','연결 오류'],
+     error:['err',errLabel],
      'need-confirm':['ing','확인 필요'],
      idle:['ok','연결됨'],
     };
@@ -979,9 +1025,11 @@ if(typeof window!=='undefined'){
   const badge=document.getElementById('sync-city-err');
   if(badge){
    if(st.connected&&(st.status==='error'||st.status==='offline'||st.status==='need-confirm')){
+    const label=st.status==='offline'?'오프라인':st.status==='need-confirm'?'확인 필요':errLabel;
     badge.hidden=false;
-    badge.textContent=st.status==='offline'?'오프라인':st.status==='need-confirm'?'확인 필요':'동기화 오류';
+    badge.textContent=label;
     badge.title=st.error||'';
+    badge.setAttribute('aria-label',`기기 연결 상태: ${label}`);
    }else{
     badge.hidden=true;
    }
@@ -1064,6 +1112,7 @@ if(typeof window!=='undefined'){
   const st=client.getStatus();
   const cfg=client.getConfig();
   const escFn=window.esc||(s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])));
+  const prevTok=el.querySelector('#sync-tok')?.value||'';
   if(!st.connected){
    el.innerHTML=`<div class="mbox sync-box" role="dialog" aria-modal="true" aria-label="기기 연결">
     <h2>기기 연결</h2>
@@ -1078,10 +1127,12 @@ if(typeof window!=='undefined'){
      <div class="macts"><button type="submit" class="btn main">연결</button><button type="button" class="btn" data-sync-close>닫기</button></div>
     </form>
    </div>`;
+   const tokInp=el.querySelector('#sync-tok');
+   if(prevTok)tokInp.value=prevTok;
    const form=el.querySelector('#sync-form');
    form.onsubmit=async e=>{
     e.preventDefault();
-    const tok=el.querySelector('#sync-tok').value.trim();
+    const tok=tokInp.value.trim();
     const errEl=el.querySelector('#sync-err');
     if(!tok){errEl.textContent='토큰을 넣어 주세요';errEl.hidden=false;return}
     errEl.hidden=true;
@@ -1090,8 +1141,42 @@ if(typeof window!=='undefined'){
      window.toast?.('기기를 연결했습니다');
      if(!conflictResolve)renderSyncDialog();
     }catch(err){
-     errEl.textContent=err?.message||'연결하지 못했습니다';
-     errEl.hidden=false;
+     if(!conflictResolve)renderSyncDialog();
+     const curErr=el.querySelector('#sync-err');
+     if(curErr){curErr.textContent=err?.message||'연결하지 못했습니다';curErr.hidden=false}
+    }
+   };
+  }else if(st.authStopped){
+   el.innerHTML=`<div class="mbox sync-box" role="dialog" aria-modal="true" aria-label="다시 연결">
+    <h2>다시 연결</h2>
+    <p class="bad sm" id="sync-err" role="alert">${escFn(st.error||'토큰이 맞지 않거나 만료됐습니다. 새 토큰으로 다시 연결해 주세요')}</p>
+    <p class="sm sub" style="margin-top:8px">이 기기의 일정은 지워지지 않습니다. <a href="${TOKEN_URL}" target="_blank" rel="noopener">GitHub 토큰 만들기</a>에서 <b>gist</b> 권한으로 새 토큰을 만들어 붙여 넣으세요.</p>
+    <form id="sync-form" novalidate style="margin-top:10px">
+     <label>새 GitHub 토큰<input type="password" id="sync-tok" autocomplete="off" placeholder="ghp_..."></label>
+     <div class="macts"><button type="submit" class="btn main" ${st.status==='syncing'?'disabled':''}>다시 연결</button><button type="button" class="btn" data-sync-close>닫기</button></div>
+    </form>
+    <div class="sync-gid"><span class="sub sm">Gist ID</span><code class="num">${escFn(cfg.gistId)}</code><button type="button" class="cp" data-sync-copy>복사</button></div>
+    <div class="sync-disc">
+     <button type="button" class="btn" data-sync-disc>이 기기 연결 끊기</button>
+     <p class="sub sm">이 기기의 예전 화면 연결도 함께 끊깁니다. 저장된 일정은 남습니다.</p>
+    </div>
+   </div>`;
+   const tokInp=el.querySelector('#sync-tok');
+   if(prevTok)tokInp.value=prevTok;
+   const form=el.querySelector('#sync-form');
+   form.onsubmit=async e=>{
+    e.preventDefault();
+    const tok=tokInp.value.trim();
+    const errEl=el.querySelector('#sync-err');
+    if(!tok){errEl.textContent='토큰을 넣어 주세요';errEl.hidden=false;return}
+    try{
+     await client.connect(tok);
+     window.toast?.('다시 연결하고 일정을 맞췄습니다');
+     if(!conflictResolve)renderSyncDialog();
+    }catch(err){
+     if(!conflictResolve)renderSyncDialog();
+     const curErr=el.querySelector('#sync-err');
+     if(curErr){curErr.textContent=err?.message||'연결하지 못했습니다';curErr.hidden=false}
     }
    };
   }else{
@@ -1170,7 +1255,7 @@ if(typeof window!=='undefined'){
   }
   renderHeaderStatus(client.getStatus());
   document.addEventListener('click',e=>{
-   const b=e.target.closest('#sync-btn');
+   const b=e.target.closest('#sync-btn, #sync-city-err');
    if(b)openSyncDialog(b);
   });
   document.addEventListener('keydown',e=>{
