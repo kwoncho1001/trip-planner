@@ -446,13 +446,16 @@ function missingText(p){
  const hint=p?.phone?'전화로 묻습니다.':p?.web?'누리집에서 확인합니다.':'';
  return hint?`못 찾았습니다. ${hint}`:'못 찾았습니다.';
 }
+const CUR_UNITS={밧:39.5,동:0.055,링깃:350,낍:0.066,달러:1450,리엘:1450/4000};
 function fmtPriceStr(s){return String(s).replace(/\d+/g,x=>Number(x)>=1000?Number(x).toLocaleString():x)}
 function fmtCurVal(n,cur){return (cur==='밧'&&n<1000?String(n):Number(n).toLocaleString())+(cur||'밧')}
 function feeLine(f,cur,unit){
  const who=f.who?f.who+' ':'';
  if(f.n===0)return `${who}무료`.trim();
- const local=fmtCurVal(f.n,cur);
- const w=unit?` (${won(Math.round(f.n*unit))})`:'';
+ const fcur=f.cur||cur;
+ const funit=f.cur?(CUR_UNITS[f.cur]||unit):unit;
+ const local=fmtCurVal(f.n,fcur);
+ const w=funit?` (${won(Math.round(f.n*funit))})`:'';
  return `${who}${local}${w}`;
 }
 function priceText(p,ctx={}){
@@ -465,15 +468,29 @@ function priceText(p,ctx={}){
   if(a.tag==='0')return '수수료 없음';
   return a.tag?`수수료 ${a.tag}`:'';
  }
- if(k==='eat')return p.fee||(p.menu?.length?`${fmtPriceStr(p.menu[0].price)}${cur}`:'');
+ if(k==='eat')return p.fee||(p.menu?.length?`${fmtPriceStr(p.menu[0].price)}${p.menu[0].cur||cur}`:'');
  if(k==='see'){
+  if(p.pass)return p.fee||''; // 통합권으로 들어가는 곳. 따로 사는 표 값은 아래 '요금' 줄에 나온다
   if(Array.isArray(p.fees)&&p.fees.length){
-   const adult=p.fees.find(f=>/어른/.test(f.who||''))||p.fees[0];
-   return adult.n===0?'무료':fmtCurVal(adult.n,cur);
+   const adult=p.fees.find(f=>/외국인/.test(f.who||''))||p.fees.find(f=>/어른/.test(f.who||''))||p.fees[0];
+   return adult.n===0?'무료':fmtCurVal(adult.n,adult.cur||cur);
   }
   return p.fee||'';
  }
  return p.fee||'';
+}
+function reviewCount(p){
+ if(typeof p?.reviewCount==='number'&&Number.isFinite(p.reviewCount)&&p.reviewCount>0)return p.reviewCount;
+ if(typeof p?.reviews==='number'&&Number.isFinite(p.reviews)&&p.reviews>0)return p.reviews;
+ return 0;
+}
+function eatRatingText(p){
+ const r=p?.rating?String(p.rating).split(' ')[0]:'';
+ const cnt=reviewCount(p);
+ if(r&&cnt)return `${r} · 후기 ${cnt.toLocaleString()}`;
+ if(r)return r;
+ if(cnt)return `후기 ${cnt.toLocaleString()}`;
+ return '';
 }
 function placeView(p,ctx={}){
  const K=kindOf(p),cur=ctx.cur||'밧',unit=ctx.unit||39.5,by=ctx.by||{},rents=ctx.rents||[],parkingUsual=ctx.parkingUsual||null,cityName=ctx.cityName||'';
@@ -485,14 +502,18 @@ function placeView(p,ctx={}){
  const priceWon=p.v&&!['bed','park'].includes(K)?won(p.v):'';
  const hoursCore=!['bed','atm'].includes(K)&&p.hours?p.hours:'';
  const closedCore=(p.closed||[]).length?`${p.closed.join('·')} 쉼`:'';
- const rating=[p.trip?.rating&&`Trip.com ${p.trip.rating}`,p.rating&&(K==='bed'?`Hostelworld ${p.rating}`:`구글 ${p.rating}`)].filter(Boolean);
- const look=(p.look||[]).map(x=>typeof x==='string'?x:x.text).filter(Boolean);
- const menu=(p.menu||[]).map(m=>({name:m.name,local:`${fmtPriceStr(m.price)}${cur}`,won:`${won(parseFloat(String(m.price).replace(/,/g,''))*unit)}${String(m.price).includes('~')?'부터':''}`}));
+ const rating=K==='eat'?[eatRatingText(p)].filter(Boolean):[p.trip?.rating&&`Trip.com ${p.trip.rating}`,p.rating&&(K==='bed'?`Hostelworld ${p.rating}`:`구글 ${p.rating}`)].filter(Boolean);
+ const look=K==='eat'?[]:(p.look||[]).map(x=>typeof x==='string'?x:x.text).filter(Boolean);
+ const menu=(p.menu||[]).map(m=>{const mc=m.cur||cur,mu=m.cur?(CUR_UNITS[m.cur]||unit):unit;return {name:m.name,local:`${fmtPriceStr(m.price)}${mc}`,won:`${won(parseFloat(String(m.price).replace(/,/g,''))*mu)}${String(m.price).includes('~')?'부터':''}`}});
  const rows=[];
  const add=(label,value,extra)=>{if(value)rows.push({label,value,...(extra||{})})};
+ if(K==='eat'){
+  add('주소',p.address);
+  return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',core:[],text:'',tale:[],back:[],look:[],menu,rows,reviews:[],near:[]};
+ }
  add('음식',p.dish);
  if(K==='see'){
-  if(Array.isArray(p.fees)&&p.fees.length>1)add('요금',p.fees.map(f=>feeLine(f,cur,unit)).join('\n'),{multiline:true});
+  if(Array.isArray(p.fees)&&p.fees.length>(p.pass?0:1))add('요금',p.fees.map(f=>feeLine(f,cur,unit)).join('\n'),{multiline:true});
   else if(hasMissingItem(p,'요금'))add('요금',missingText(p));
  }
  if(K==='rent'){
@@ -526,7 +547,7 @@ function placeView(p,ctx={}){
  if(near.length)add('가까운 주차장',near.map(n=>`${n.name} ${n.m}m${n.fee?', '+n.fee:''}`).join('\n'),{near});
  add('주소',p.address);
  add('전화',p.phone);
- return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',text:p.text||'',tale:p.tale||[],look,menu,rows,reviews:p.reviews||[],near};
+ return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',core:p.core||[],text:p.text||'',tale:p.tale||[],back:p.back||[],look,menu,rows,reviews:Array.isArray(p.reviews)?p.reviews:[],near};
 }
 
 function pickTripLabelDir(q,cw,ch,put,mapSize,avoidBoxes){
@@ -596,22 +617,7 @@ function clusterPins(points,radiusPx=36){
  }
  return out;
 }
-function nearbyCities(cityId,citiesMap,opts={}){
- const maxKm=opts.maxKm??120,nearKm=opts.nearKm??55;
- const self=citiesMap?.[cityId];
- const center=opts.center||(self?{lat:self.lat,lng:self.lng}:null);
- if(!center||center.lat==null||center.lng==null)return [];
- const out=[];
- for(const c of Object.values(citiesMap||{})){
-  if(!c||c.id===cityId||c.lat==null||c.lng==null)continue;
-  const d=km(center,c);
-  if(d>maxKm)continue;
-  if((c.kind==='마을'||c.kind==='자연지역')&&d<=nearKm)continue;
-  out.push({...c,distKm:d});
- }
- return out.sort((a,b)=>a.distKm-b.distKm);
-}
-const TripLogic={km,dist,won,mergeCities,nearbyCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,priceText,placeView,findPlaceDay,movePlaceToDay,clusterPins};
+const TripLogic={km,dist,won,CUR_UNITS,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */
