@@ -132,7 +132,7 @@ function eulReul(word){
  if(code>=0xac00&&code<=0xd7a3)return (code-0xac00)%28!==0?'을':'를';
  return '을';
 }
-const KIND_MAP={'오토바이 대여':'rent','주차장':'park','ATM':'atm'};
+const KIND_MAP={'오토바이 대여':'rent'};
 const GROUP_KEY={'볼 곳':'see','먹는 곳':'eat','자는 곳':'bed'};
 const MAX_STAY_KRW=10000;
 const CUSTOM_STAYS_KEY='trip-drafts-stays';
@@ -171,7 +171,10 @@ function insertCityInStops(stops,id,getPt,atIdx,opts){
  list.forEach(s=>s.leg=null);
  return {stops:list,inserted:true,idx};
 }
-function defaultBedPrice(D){
+function defaultBedPrice(D,cityCfg){
+ if(typeof cityCfg?.bed==='number'&&Number.isFinite(cityCfg.bed)&&cityCfg.bed>0){
+  return {krw:cityCfg.bed,count:0,mostlyNote:false,isCheapMedian:false,desc:'숙소는 보통 값으로 계산'};
+ }
  const places=Object.values(D?.places||{});
  const cheap=places.filter(p=>p&&p.k==='bed'&&typeof p.krw==='number'&&Number.isFinite(p.krw)&&p.krw>0&&p.krw<=MAX_STAY_KRW);
  if(cheap.length>=3){
@@ -459,15 +462,8 @@ function feeLine(f,cur,unit){
  return `${who}${local}${w}`;
 }
 function priceText(p,ctx={}){
- const k=kindOf(p),cur=ctx.cur||'밧',card=ctx.card||'master';
- if(k==='bed')return p.priceNote?(p.fee||''):(p.fee?`1박 ${p.fee}`:'');
- if(k==='atm'){
-  const a=p.atm;if(!a)return '';
-  const v=a[card];
-  if(v!=null)return v?`수수료 ${fmtCurVal(v,cur)}`:'수수료 없음';
-  if(a.tag==='0')return '수수료 없음';
-  return a.tag?`수수료 ${a.tag}`:'';
- }
+ const k=kindOf(p),cur=ctx.cur||'밧';
+ if(k==='bed')return p.fee?`1박 ${p.fee}`:'';
  if(k==='eat')return p.fee||(p.menu?.length?`${fmtPriceStr(p.menu[0].price)}${p.menu[0].cur||cur}`:'');
  if(k==='see'){
   if(p.pass)return p.fee||''; // 통합권으로 들어가는 곳. 따로 사는 표 값은 아래 '요금' 줄에 나온다
@@ -493,16 +489,15 @@ function eatRatingText(p){
  return '';
 }
 function placeView(p,ctx={}){
- const K=kindOf(p),cur=ctx.cur||'밧',unit=ctx.unit||39.5,by=ctx.by||{},rents=ctx.rents||[],parkingUsual=ctx.parkingUsual||null,cityName=ctx.cityName||'';
- const a=p.atm,pk=p.parking||{};
- const title=K==='atm'&&a?.bank||(K==='rent'?(ctx.shortName||shortShop(p.name)):p.name)||'';
+ const K=kindOf(p),cur=ctx.cur||'밧',unit=ctx.unit||39.5,rents=ctx.rents||[],cityName=ctx.cityName||'';
+ const title=(K==='rent'?(ctx.shortName||shortShop(p.name)):p.name)||'';
  const local=K==='rent'?(title!==p.name?p.name:displayLocal(title,p.local)):displayLocal(title,p.local);
  const sub=[p.area,p.kind].filter(Boolean).join(' · ');
  const price=priceText(p,ctx);
- const priceWon=p.v&&!['bed','park'].includes(K)?won(p.v):'';
- const hoursCore=!['bed','atm'].includes(K)&&p.hours?p.hours:'';
+ const priceWon=p.v&&K!=='bed'?won(p.v):'';
+ const hoursCore=K!=='bed'&&p.hours?p.hours:'';
  const closedCore=(p.closed||[]).length?`${p.closed.join('·')} 쉼`:'';
- const rating=K==='eat'?[eatRatingText(p)].filter(Boolean):[p.trip?.rating&&`Trip.com ${p.trip.rating}`,p.rating&&(K==='bed'?`Hostelworld ${p.rating}`:`구글 ${p.rating}`)].filter(Boolean);
+ const rating=K==='eat'?[eatRatingText(p)].filter(Boolean):[p.rating&&`구글 ${p.rating}`].filter(Boolean);
  const look=K==='eat'?[]:(p.look||[]).map(x=>typeof x==='string'?x:x.text).filter(Boolean);
  const menu=(p.menu||[]).map(m=>{const mc=m.cur||cur,mu=m.cur?(CUR_UNITS[m.cur]||unit):unit;return {name:m.name,local:`${fmtPriceStr(m.price)}${mc}`,won:`${won(parseFloat(String(m.price).replace(/,/g,''))*mu)}${String(m.price).includes('~')?'부터':''}`}});
  const rows=[];
@@ -522,32 +517,14 @@ function placeView(p,ctx={}){
   add('나이',p.minAge?`${p.minAge}세부터`:'');
   add('다닐 곳',p.outside);
  }
- if(K==='park'){
-  if(p.price)add('요금',p.price);
-  else if(parkingUsual?.price)add('요금',`이 도시에서는 보통 ${parkingUsual.price}${parkingUsual.note?' ('+parkingUsual.note+')':''}`);
-  const bikeMap={'전용':'오토바이 전용','받음':'받음','안 받음':'안 받음'};
-  add('오토바이',bikeMap[p.bike]||'');
- }
- if(a){
-  if(a.visa!=null)add('비자',a.visa===0?'무료':fmtCurVal(a.visa,cur));
-  if(a.master!=null)add('마스터카드',a.master===0?'무료':fmtCurVal(a.master,cur));
-  add('참고',a.note);
- }
  if(p.facts?.length)add('알아 둘 것',p.facts.join('\n'),{facts:p.facts});
- if(!['bed','atm'].includes(K)&&!p.hours&&hasMissingItem(p,'시간')){
+ if(K!=='bed'&&!p.hours&&hasMissingItem(p,'시간')){
   add('시간',missingText(p));
  }
  add('여는 날',(p.only||[]).join(', '));
- const plan=['see','eat','bed'].includes(K);
- if(plan){
-  if(pk.state&&pk.state!=='미확인')add('오토바이 주차',pk.text||pk.state);
-  else if(pk.near?.length)add('오토바이 주차',`가장 가까운 주차장 ${pk.near[0].m}m`);
- }
- const near=(pk.near||[]).map(n=>{const q=by[n.id];return {id:n.id,name:n.name,m:n.m,fee:q?.fee||''}});
- if(near.length)add('가까운 주차장',near.map(n=>`${n.name} ${n.m}m${n.fee?', '+n.fee:''}`).join('\n'),{near});
  add('주소',p.address);
  add('전화',p.phone);
- return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',core:p.core||[],text:p.text||'',tale:p.tale||[],back:p.back||[],look,menu,rows,reviews:Array.isArray(p.reviews)?p.reviews:[],near};
+ return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',core:p.core||[],text:p.text||'',tale:p.tale||[],back:p.back||[],look,menu,rows,reviews:Array.isArray(p.reviews)?p.reviews:[],near:[]};
 }
 
 function pickTripLabelDir(q,cw,ch,put,mapSize,avoidBoxes){
@@ -816,7 +793,7 @@ if(!rawSaved){
 }
 var save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}window.TripSync?.notifySave?.()};
 var getCityCustomStays=c=>getCustomStays(typeof localStorage!=='undefined'?localStorage:null,c);
-function plan0(c){const p=S.city[c]??={days:[{wd:0,ids:[]}],d:0,base:''},ok=T.cities[c]?.data?.places||{},cs=getCityCustomStays(c);p.days.forEach(d=>d.ids=d.ids.filter(i=>ok[i]));if(p.base&&!ok[p.base]&&!cs.some(x=>x.id===p.base))p.base='';if(!p.days[p.d])p.d=0;return p}
+function plan0(c){const p=S.city[c]??={days:[{wd:0,ids:[]}],d:0,base:''};if(!Array.isArray(p.days)||!p.days.length)p.days=[{wd:0,ids:[]}];if(!p.days[p.d])p.d=0;return p}
 
 /* 날짜: 하루를 1970년부터 센 수로 다룬다 */
 var dn=s=>Date.parse(s+'T00:00:00Z')/864e5,md=n=>{const d=new Date(n*864e5);return `${d.getUTCMonth()+1}/${d.getUTCDate()}`},wdOf=n=>(new Date(n*864e5).getUTCDay()+6)%7,mdw=n=>`${md(n)}(${W[wdOf(n)]})`;
@@ -832,8 +809,8 @@ function timeline(){let day=START,prev='home',seg={from:START,to:null,nights:0,m
  for(const g of segs)g.left=g.to-g.from-g.move-g.nights;return{stops:out,home,segs}}
 
 /* 예상 금액: 숙소 + 밥 + 오토바이 + 입장료. 도시 사이 이동은 따로 센다 */
-function cost(c,n){const C=T.cities[c],D=C?.data;if(!D)return null;const p=plan0(c),pl=D.places,ids=[...new Set(p.days.flatMap(d=>d.ids))],N=n??0,custom=getCityCustomStays(c),base=pl[p.base]||custom.find(x=>x.id===p.base),defBed=defaultBedPrice(D),bed=base?.krw||defBed.krw;
- const eats=ids.filter(i=>pl[i].k==='eat'),known=eats.filter(i=>pl[i].v),see=ids.filter(i=>pl[i].k==='see'),ps=C.pass,pd=ps?p.days.filter(d=>d.ids.some(i=>ps.ids.includes(i))).length:0,step=pd?ps.steps.find(s=>s[0]>=pd)||ps.steps.at(-1):null;
+function cost(c,n){const C=T.cities[c],D=C?.data;if(!D)return null;const p=plan0(c),pl=D.places,ids=[...new Set(p.days.flatMap(d=>d.ids))].filter(i=>pl[i]),N=n??0,custom=getCityCustomStays(c),base=custom.find(x=>x.id===p.base)||pl[p.base],defBed=defaultBedPrice(D,C),bed=base?.krw||defBed.krw;
+ const eats=ids.filter(i=>pl[i].k==='eat'),known=eats.filter(i=>pl[i].v),see=ids.filter(i=>pl[i].k==='see'),ps=C.pass,pd=ps?p.days.filter(d=>d.ids.some(i=>pl[i]&&ps.ids.includes(i))).length:0,step=pd?ps.steps.find(s=>s[0]>=pd)||ps.steps.at(-1):null;
  const meals=known.filter(i=>pl[i].meal).length,rest=Math.max(0,N*3-meals),food=rest*C.mealKrw+known.reduce((a,i)=>a+pl[i].v,0),fee=see.reduce((a,i)=>a+(pl[i].v||0),0)+(step?step[2]:0),bikeN=Math.min(p.bike??N,N);
  const unknown=[...see.filter(i=>pl[i].v==null&&!ps?.ids.includes(i)),...eats.filter(i=>!pl[i].v)].map(i=>pl[i].name);
  const rows=[['숙소',bed*N,`${base?`${base.name} ${base.priceNote?'최저 ':''}`:`${defBed.desc} · `}${bed.toLocaleString()}원 × ${N}박`],['밥',food,`${known.length?`담은 식당 ${known.length}곳 + `:''}한 끼 ${C.meal} × ${rest}끼`],['오토바이',bikeN*C.bikeKrw,`하루 ${C.bike} × ${bikeN}일`],['입장료',fee,see.length?`담은 볼 곳 ${see.length}곳${step?`, 앙코르 ${step[0]}일권 ${step[1]}`:''}`:'담은 볼 곳 없음']];
