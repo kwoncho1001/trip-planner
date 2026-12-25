@@ -454,7 +454,7 @@ function fmtPriceStr(s){return String(s).replace(/\d+/g,x=>Number(x)>=1000?Numbe
 function fmtCurVal(n,cur){return (cur==='밧'&&n<1000?String(n):Number(n).toLocaleString())+(cur||'밧')}
 function feeLine(f,cur,unit){
  const who=f.who?f.who+' ':'';
- if(f.n===0)return `${who}무료`.trim();
+ if(f.n===0)return /무료/.test(who)?who.trim():`${who}무료`.trim();
  const fcur=f.cur||cur;
  const funit=f.cur?(CUR_UNITS[f.cur]||unit):unit;
  const local=fmtCurVal(f.n,fcur);
@@ -496,7 +496,7 @@ function placeView(p,ctx={}){
  const price=priceText(p,ctx);
  const priceWon=p.v&&K!=='bed'?won(p.v):'';
  const hoursCore=K!=='bed'&&p.hours?p.hours:'';
- const closedCore=(p.closed||[]).length?`${p.closed.join('·')} 쉼`:'';
+ const closedCore=[p.status||'',(p.closed||[]).length?`${p.closed.join('·')} 쉼`:''].filter(Boolean).join(' · ');
  const rating=K==='eat'?[eatRatingText(p)].filter(Boolean):[p.rating&&`구글 ${p.rating}`].filter(Boolean);
  const look=K==='eat'?[]:(p.look||[]).map(x=>typeof x==='string'?x:x.text).filter(Boolean);
  const menu=(p.menu||[]).map(m=>{const mc=m.cur||cur,mu=m.cur?(CUR_UNITS[m.cur]||unit):unit;return {name:m.name,local:`${fmtPriceStr(m.price)}${mc}`,won:`${won(parseFloat(String(m.price).replace(/,/g,''))*mu)}${String(m.price).includes('~')?'부터':''}`}});
@@ -508,7 +508,7 @@ function placeView(p,ctx={}){
  }
  add('음식',p.dish);
  if(K==='see'){
-  if(Array.isArray(p.fees)&&p.fees.length>(p.pass?0:1))add('요금',p.fees.map(f=>feeLine(f,cur,unit)).join('\n'),{multiline:true});
+  if(Array.isArray(p.fees)&&(p.fees.length>(p.pass?0:1)||/[(]|\d|척|대|팀|그룹/.test(p.fees[0]?.who||'')))add('요금',p.fees.map(f=>feeLine(f,cur,unit)).join('\n'),{multiline:true});
   else if(hasMissingItem(p,'요금'))add('요금',missingText(p));
  }
  if(K==='rent'){

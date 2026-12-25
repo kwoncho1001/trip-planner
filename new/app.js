@@ -80,7 +80,7 @@ function detail(p,inMap){
  const backItems=v.back.map((b,i)=>`<details class="bk-item"${!inMap&&i===0?' open':''}><summary>${esc(b.title)}</summary><div class="bk-body"><p>${esc(b.text)}</p></div></details>`).join('');
  const backHtml=v.back.length?(inMap?`<div class="back-sec"><div class="back-more" hidden><h2 class="h3">더 깊이 알기</h2><div class="bk-ls">${backItems}</div></div><button type="button" class="btn tale-tog" data-back-tog aria-expanded="false">더 깊이 알기 (${v.back.length})</button></div>`:`<section class="back-sec"><h2 class="h3">더 깊이 알기</h2><div class="bk-ls">${backItems}</div></section>`):'';
  const linkedFoods=K==='eat'?(D.foods||[]).filter(f=>(f.eats||[]).includes(p.id)):[];
- const coreMeta=[v.hoursCore,v.closedCore,...v.rating].filter(Boolean);
+ const coreMeta=[...(p.status?[v.closedCore,v.hoursCore]:[v.hoursCore,v.closedCore]),...v.rating].filter(Boolean);
  const showStrip=p.photos.length||(K==='see'&&!p.custom);
  return `${showStrip?`<div class="strip" ${p.photos.length?'':'style="--sh:72px"'}>${p.photos.length?p.photos.map((_,i)=>pic(p,i)).join(''):pic(p)}</div>`:''}<div class="pd"><p class="sub sm">${esc(v.sub)}</p><h1>${esc(v.title)}</h1>${v.local?`<p class="local sub sm"><span>${esc(v.local)}</span><button type="button" class="cp" data-copy="${esc(v.local)}">복사</button></p>`:''}
  <p class="pr num">${v.price?`<b>${esc(v.price)} ${v.priceWon?`<small>${esc(v.priceWon)}</small>`:''}</b>`:''}${coreMeta.map(r=>`<span>${esc(r)}</span>`).join('')}</p>${v.award?`<p class="aw">${esc(v.award)}</p>`:''}
