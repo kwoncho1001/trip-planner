@@ -102,7 +102,7 @@ function bar(t){
   b.push(`<a class="${r.s.c==='family'?'fam':''}" href="#s-${r.s.c}" style="left:${x(r.arrive)}%;width:${x(r.leave)-x(r.arrive)}%" title="${esc(full)}" aria-label="${esc(full)}" data-num="${i+1}" data-nm="${esc(shortName)}"><span>${esc(shortName)}</span></a>`);
  });
  const wk=[];for(let d=START;d<=END;d+=7)wk.push(`<i style="left:${x(d)}%">${md(d)}</i>`);
- return `<div class="bar" aria-label="47일 달력">${b.join('')}</div><div class="wk num">${wk.join('')}</div>`;
+ return `<div class="bar" style="--n:${N}" aria-label="${N+1}일 달력">${b.join('')}</div><div class="wk num">${wk.join('')}</div>`;
 }
 function fitBarLabels(){
  for(const a of $$('.bar a')){
