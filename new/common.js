@@ -128,7 +128,7 @@ const KIND_MAP={'오토바이 대여':'rent'};
 const GROUP_KEY={'볼 곳':'see','먹는 곳':'eat','자는 곳':'bed'};
 const MAX_STAY_KRW=10000;
 const CUSTOM_STAYS_KEY='trip-drafts-stays';
-const TRIPCOM_CITY_IDS={battambang:4537,'siem-reap':1369,'phnom-penh':303,kampot:36149,'ho-chi-minh':301,'t-y-ninh':61683,'v-ng-t-u':7529,'m-tho':60336,'sa-c':88152,'luang-prabang':3677,'kuala-lumpur':315,bangkok:359};
+const TRIPCOM_CITY_IDS={battambang:4537,'siem-reap':1369,'phnom-penh':303,kampot:36149,'ho-chi-minh':301,'t-y-ninh':61683,'v-ng-t-u':7529,'m-tho':60336,'sa-c':88152,'c-n-th':36145,'luang-prabang':3677,'kuala-lumpur':315,bangkok:359};
 function ymd(n){return new Date(n*864e5).toISOString().slice(0,10)}
 function tripComStayUrl(city,arrive,leave){
  const cid=TRIPCOM_CITY_IDS[city];
