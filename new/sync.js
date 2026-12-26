@@ -1,4 +1,4 @@
-// 기기 간 동기화: 기존 앱과 같은 secret GitHub Gist(trip-sync)의 별도 파일(trip-new.json)을 쓴다.
+// 기기 간 동기화: secret GitHub Gist(trip-sync)의 trip-new.json 파일을 쓴다.
 (function(){
 const CFG_KEY='trip-sync';
 const DATA_KEY='trip-drafts-3';
@@ -7,7 +7,6 @@ const META_KEY='trip-drafts-sync';
 const BACKUP_KEY='trip-drafts-3-before-sync';
 const REMOTE_BACKUP_KEY='trip-drafts-remote-before-sync';
 const SYNC_FILE='trip-new.json';
-const OLD_FILE='trip-data.json';
 const GIST_DESC='trip-planner-sync';
 const API='https://api.github.com';
 const TOKEN_URL='https://github.com/settings/tokens/new?scopes=gist&description=trip-planner';
@@ -515,7 +514,7 @@ function createSyncClient(opts={}){
  }
 
  function readLocal(){
-  const state=readJson(storage,DATA_KEY,{stops:[{c:'family',n:null,leg:0}],city:{},card:'master'});
+  const state=readJson(storage,DATA_KEY,{stops:[{c:'family',n:null,leg:0}],city:{}});
   const staysMap=readJson(storage,STAYS_KEY,{});
   return {state,staysMap};
  }
@@ -592,18 +591,15 @@ function createSyncClient(opts={}){
   retryDelay=5000;
   setStatus('syncing');
   let gistId=null;
-  let fallbackId=null;
   try{
    for(let page=1;page<=5&&!gistId;page++){
     const list=await api(token,`/gists?per_page=100&page=${page}`);
     for(const g of list){
      if(g.description!==GIST_DESC||!g.files)continue;
-     if(g.files[OLD_FILE]){gistId=g.id;break}
-     if(!fallbackId&&g.files[SYNC_FILE])fallbackId=g.id;
+     if(g.files[SYNC_FILE]){gistId=g.id;break}
     }
     if(list.length<100)break;
    }
-   if(!gistId)gistId=fallbackId;
    if(!gistId){
     const {state,staysMap}=readLocal();
     const ts=now();
@@ -914,7 +910,7 @@ function createSyncClient(opts={}){
 }
 
 const TripSync={
- CFG_KEY,DATA_KEY,STAYS_KEY,META_KEY,BACKUP_KEY,REMOTE_BACKUP_KEY,SYNC_FILE,OLD_FILE,GIST_DESC,TOKEN_URL,
+ CFG_KEY,DATA_KEY,STAYS_KEY,META_KEY,BACKUP_KEY,REMOTE_BACKUP_KEY,SYNC_FILE,GIST_DESC,TOKEN_URL,
  canonicalStringify,syncInPlace,isEmptyPart,extractParts,isLocalPlanEmpty,isRemotePlanEmpty,parseRemoteText,diffAndStamp,buildLocalDoc,mergeDocs,partsEqual,applyDocToLocal,summarizePlan,createSyncClient,
 };
 if(typeof module!=='undefined'&&module.exports)module.exports=TripSync;
@@ -956,7 +952,6 @@ if(typeof window!=='undefined'){
   if(typeof window.S==='object'&&window.S&&state){
    window.S.stops=state.stops||window.S.stops;
    window.S.homeLeg=state.homeLeg;
-   if(state.card)window.S.card=state.card;
    const prevCities=window.S.city||{};
    const nextCities=state.city||{};
    const out={};
@@ -1158,7 +1153,7 @@ if(typeof window!=='undefined'){
     <div class="sync-gid"><span class="sub sm">Gist ID</span><code class="num">${escFn(cfg.gistId)}</code><button type="button" class="cp" data-sync-copy>복사</button></div>
     <div class="sync-disc">
      <button type="button" class="btn" data-sync-disc>이 기기 연결 끊기</button>
-     <p class="sub sm">이 기기의 예전 화면 연결도 함께 끊깁니다. 저장된 일정은 남습니다.</p>
+     <p class="sub sm">저장된 일정은 남습니다.</p>
     </div>
    </div>`;
    const tokInp=el.querySelector('#sync-tok');
@@ -1191,7 +1186,7 @@ if(typeof window!=='undefined'){
     </div>
     <div class="sync-disc">
      <button type="button" class="btn" data-sync-disc>이 기기 연결 끊기</button>
-     <p class="sub sm">이 기기의 예전 화면 연결도 함께 끊깁니다. 저장된 일정은 남습니다.</p>
+     <p class="sub sm">저장된 일정은 남습니다.</p>
     </div>
    </div>`;
   }

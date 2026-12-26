@@ -36,10 +36,10 @@ function isLegacyDefaultState(state,order){
  return true;
 }
 function migrateState(saved,order,validIds){
- const fresh=()=>({stops:[{c:'family',n:null,leg:0}],city:{},card:'master'});
+ const fresh=()=>({stops:[{c:'family',n:null,leg:0}],city:{}});
  if(!saved||!Array.isArray(saved.stops))return fresh();
  if(isLegacyDefaultState(saved,order))return fresh();
- const next={...saved,city:saved.city||{},card:saved.card||'master',stops:saved.stops.filter(s=>s&&(s.c==='family'||validIds.has(s.c)))};
+ const next={...saved,city:saved.city||{},stops:saved.stops.filter(s=>s&&(s.c==='family'||validIds.has(s.c)))};
  return next;
 }
 function detourKm(a,b,c){
@@ -106,14 +106,6 @@ function median(nums){
  if(!a.length)return null;
  const m=Math.floor(a.length/2);
  return a.length%2?a[m]:(a[m-1]+a[m])/2;
-}
-function rentUnknownText(cityName,rents,unit,fmtLocal){
- const base='이 가게 요금은 못 찾았습니다.';
- const vals=(rents||[]).map(p=>p?.v).filter(v=>typeof v==='number'&&Number.isFinite(v)&&v>0);
- if(vals.length<3)return base;
- const mid=median(vals);
- const local=unit&&fmtLocal?`${fmtLocal(Math.round(mid/unit))}(${won(mid)})`:won(mid);
- return `${base} ${cityName}에서 값을 확인한 ${vals.length}곳은 가장 싼 오토바이가 하루 보통 ${local}입니다.`;
 }
 const FAMILY_CITY_NAMES=new Set(['나트랑','달랏','깜란','껌란']);
 const FAMILY_CITY_IDS=new Set(['nha-trang','da-lat','dalat','cam-ranh']);
@@ -526,7 +518,7 @@ function placeView(p,ctx={}){
  const add=(label,value,extra)=>{if(value)rows.push({label,value,...(extra||{})})};
  if(K==='eat'){
   add('주소',p.address);
-  return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',core:[],text:'',tale:[],back:[],look:[],menu,rows,reviews:[],near:[]};
+  return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',core:[],text:'',tale:[],back:[],look:[],menu,rows,reviews:[]};
  }
  add('음식',p.dish);
  if(K==='see'){
@@ -534,7 +526,7 @@ function placeView(p,ctx={}){
   else if(hasMissingItem(p,'요금'))add('요금',missingText(p));
  }
  if(K==='rent'){
-  add('대여료',p.price||rentUnknownText(cityName,rents,unit,n=>fmtCurVal(n,cur)));
+  add('대여료',p.price);
   add('보증금',p.deposit);
   add('나이',p.minAge?`${p.minAge}세부터`:'');
   add('다닐 곳',p.outside);
@@ -546,7 +538,7 @@ function placeView(p,ctx={}){
  add('여는 날',(p.only||[]).join(', '));
  add('주소',p.address);
  add('전화',p.phone);
- return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',core:p.core||[],text:p.text||'',tale:p.tale||[],back:p.back||[],look,menu,rows,reviews:Array.isArray(p.reviews)?p.reviews:[],near:[]};
+ return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',core:p.core||[],text:p.text||'',tale:p.tale||[],back:p.back||[],look,menu,rows,reviews:Array.isArray(p.reviews)?p.reviews:[]};
 }
 
 function pickTripLabelDir(q,cw,ch,put,mapSize,avoidBoxes){
@@ -638,7 +630,7 @@ function wheelEventToZoomDelta(e){
  if(e.ctrlKey)return Math.max(-0.5,Math.min(0.5,-dy/100));
  return Math.max(-0.5,Math.min(0.5,-dy/360));
 }
-const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,rentUnknownText,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins,calcCityCost};
+const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,isFamilyCity,filterGapCandidates,eulReul,kindOf,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins,calcCityCost};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */
@@ -954,10 +946,6 @@ var addMapToggle=(m,container)=>{
 const KEY='trip-drafts-3';let rawSaved=null;try{rawSaved=JSON.parse(localStorage.getItem(KEY))}catch{}
 const validIds=new Set(Object.keys(T.cities));
 var S=migrateState(rawSaved,T.order,validIds);
-if(!rawSaved){
- // 예전 화면에서 짠 방콕 하루를 옮긴다. 처음부터 들어 있던 예시 하루는 옮기지 않는다
- try{const o=JSON.parse(localStorage.getItem('trip-drafts-2'));if(o?.days){const ex='golden-mount,loha-prasat,jek-pui,sampheng,song-wat,yaowarat',d=o.days.filter(x=>x.ids.join()!==ex&&x.ids.length);if(d.length||o.base)S.city.bangkok={days:d.length?d:[{wd:0,ids:[]}],d:0,base:o.base||''}}}catch{}
-}
 var save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}window.TripSync?.notifySave?.()};
 var getCityCustomStays=c=>getCustomStays(typeof localStorage!=='undefined'?localStorage:null,c);
 function plan0(c){const p=S.city[c]??={days:[{wd:0,ids:[]}],d:0,base:''};if(!Array.isArray(p.days)||!p.days.length)p.days=[{wd:0,ids:[]}];if(!p.days[p.d])p.d=0;return p}
