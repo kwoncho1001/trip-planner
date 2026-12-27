@@ -45,6 +45,7 @@ function insertCity(id,atIdx){
  if(!res.inserted)return;
  S.stops=res.stops;
  S.homeLeg=null;
+ if(res.idx===S.stops.length-1)S.homeNight=null;
  const idx=res.idx;
  const prev=idx>0?shortNm(S.stops[idx-1].c):null;
  const next=idx<S.stops.length-1?shortNm(S.stops[idx+1].c):null;
@@ -56,13 +57,16 @@ function insertCity(id,atIdx){
 function removeCityById(id){
  const i=S.stops.findIndex(s=>s.c===id);
  if(i<0||S.stops[i].c==='family')return;
- const snap={stops:S.stops.map(s=>({...s})),homeLeg:S.homeLeg};
+ const snap={stops:S.stops.map(s=>({...s})),homeLeg:S.homeLeg,homeNight:S.homeNight};
  const [x]=S.stops.splice(i,1);
  S.stops.forEach(s=>s.leg=null);
+ if(S.stops[i]&&'night'in S.stops[i])delete S.stops[i].night;
+ if(i===S.stops.length)S.homeNight=null;
  S.homeLeg=null;
  toast(`${nm(x.c)} 뺌`,{actionLabel:'되돌리기',ms:6000,onAction:()=>{
   S.stops=snap.stops;
   S.homeLeg=snap.homeLeg;
+  S.homeNight=snap.homeNight;
   fit(again());
   if(reorderOpen)drawReorderPanel();
  }});
@@ -77,35 +81,54 @@ function detourText(d,hasA,hasB){
 }
 
 function legCard(r,i,toId){
- const l=r.leg,fromId=r.prev;
+ const l=r.leg,fromId=r.prev,mv=r.mv?1:0;
  const fromPt=fromId==='home'?null:pt(fromId),toPt=toId==='home'?null:pt(toId);
  const legId=`leg-${i}`;
+ const nightBtn=`<button type="button" class="leg-night ${mv?'on':''}" data-night="${i}" aria-pressed="${Boolean(mv)}">${mv?'야간 이동 1박':'슬리핑·야간 1박'}</button>`;
  const gapBtn=typeof i==='number'?`<button type="button" class="gap-add" data-gap="${i}">+ 사이에 넣기</button>`:`<button type="button" class="gap-add" data-gap="${S.stops.length}">+ 뒤에 넣기</button>`;
+ const acts=`<div class="leg-acts">${nightBtn}${gapBtn}</div>`;
  if(!l){
-  const d=fromPt&&toPt?`<span class="sub sm num">직선 약 ${Math.round(km(fromPt,toPt)).toLocaleString()}km</span>`:'';
-  return `<div class="leg" id="${legId}"><i></i><div>${d}${gapBtn}</div></div>`;
+  const parts=[fromPt&&toPt?`직선 약 ${Math.round(km(fromPt,toPt)).toLocaleString()}km`:'',mv?'이동하며 1박':''].filter(Boolean);
+  const d=parts.length?`<span class="sub sm num">${parts.join(' · ')}</span>`:'';
+  return `<div class="leg" id="${legId}"><i></i><div>${d}${acts}</div></div>`;
  }
  const flt=isFlight(l)&&!/비행기/.test(l.how)?' <span class="flt">비행기</span>':'';
  const head=r.legs.length>1
   ?`<select data-leg="${i}" aria-label="이동편 고르기">${r.legs.map((x,n)=>`<option value="${n}" ${n===r.legIdx?'selected':''}>${esc(x.how)}${isFlight(x)&&!/비행기/.test(x.how)?' (비행기)':''}</option>`).join('')}</select>${flt}`
   :`<b>${esc(l.how)}${flt}</b>`;
- return `<div class="leg" id="${legId}"><i></i><div>${head}<span class="sub sm num">${[l.time,l.text].filter(Boolean).map(esc).join(' · ')}${l.night?' · 이동하며 1박':''}${l.src?` · <a href="${l.src}" target="_blank" rel="noopener">출처</a>`:''}</span>${gapBtn}</div><b class="num">${l?.krw?won(l.krw):'값 없음'}</b></div>`;
+ return `<div class="leg" id="${legId}"><i></i><div>${head}<span class="sub sm num">${[l.time,l.text].filter(Boolean).map(esc).join(' · ')}${mv?' · 이동하며 1박':''}${l.src?` · <a href="${l.src}" target="_blank" rel="noopener">출처</a>`:''}</span>${acts}</div><b class="num">${l?.krw?won(l.krw):'값 없음'}</b></div>`;
 }
 
 /* H. 달력 바: 번호 속성 부여 후 폭에 안 맞으면 번호만 표시 */
 function bar(t){
  const N=END-START,x=d=>(d-START)/N*100,b=[];
  t.stops.forEach((r,i)=>{
+  const mvTo=r.s.c==='family'?r.due:r.arrive;
+  if(r.mv>0&&mvTo!==null){
+   const mvFrom=mvTo-r.mv;
+   const mvTitle=`${nm(r.prev)} → ${nm(r.s.c)} 야간 이동 (${mdw(mvFrom)}~${mdw(mvTo)})`;
+   b.push(`<a class="mv-bar" href="#leg-${i}" style="left:${x(mvFrom)}%;width:${x(mvTo)-x(mvFrom)}%" title="${esc(mvTitle)}" aria-label="${esc(mvTitle)}"><span>야간</span></a>`);
+  }
   if(r.arrive===null||r.leave===null)return;
-  const full=`${nm(r.s.c)} ${mdw(r.arrive)}~${mdw(r.leave)}`;
   const shortName=nm(r.s.c).split('·')[0];
+  if(r.s.n===0){
+   const full=`${nm(r.s.c)} ${mdw(r.arrive)} 당일치기`;
+   b.push(`<a class="dt-bar" href="#s-${r.s.c}" style="left:${x(r.arrive)}%" title="${esc(full)}" aria-label="${esc(full)}" data-num="${i+1}" data-nm="${esc(shortName)}"><span>${i+1}</span></a>`);
+   return;
+  }
+  const full=`${nm(r.s.c)} ${mdw(r.arrive)}~${mdw(r.leave)}`;
   b.push(`<a class="${r.s.c==='family'?'fam':''}" href="#s-${r.s.c}" style="left:${x(r.arrive)}%;width:${x(r.leave)-x(r.arrive)}%" title="${esc(full)}" aria-label="${esc(full)}" data-num="${i+1}" data-nm="${esc(shortName)}"><span>${esc(shortName)}</span></a>`);
  });
+ if(t.home.mv>0&&t.home.arrive!==null){
+  const mvFrom=t.home.arrive-t.home.mv;
+  const mvTitle=`${nm(t.home.prev)} → 한국 야간 이동 (${mdw(mvFrom)}~${mdw(t.home.arrive)})`;
+  b.push(`<a class="mv-bar" href="#leg-home" style="left:${x(mvFrom)}%;width:${x(t.home.arrive)-x(mvFrom)}%" title="${esc(mvTitle)}" aria-label="${esc(mvTitle)}"><span>야간</span></a>`);
+ }
  const wk=[];for(let d=START;d<=END;d+=7)wk.push(`<i style="left:${x(d)}%">${md(d)}</i>`);
  return `<div class="bar" style="--n:${N}" aria-label="${N+1}일 달력">${b.join('')}</div><div class="wk num">${wk.join('')}</div>`;
 }
 function fitBarLabels(){
- for(const a of $$('.bar a')){
+ for(const a of $$('.bar a:not(.dt-bar):not(.mv-bar)')){
   const sp=a.querySelector('span');
   if(!sp)continue;
   sp.textContent=a.dataset.nm||'';
@@ -121,7 +144,7 @@ function summaryStats(t){
   if(r.leg?.krw)move+=r.leg.krw;
   if(r.s.c!=='family'){
    const k=cost(r.s.c,r.s.n);
-   if(k&&r.s.n)city+=k.sum;
+   if(k&&r.s.n!==null)city+=k.sum;
   }
  }
  if(t.home.leg?.krw)move+=t.home.leg.krw;
@@ -176,8 +199,8 @@ function draw(){
   const C=T.cities[c],k=cost(c,r.s.n),n=r.s.n;
   const D=C.data,cnt=k?.placed||0,img=D?.cover||C.photos?.[0];
   return legCard(r,i,c)+`<article class="tc" id="s-${c}">${img?(D?`<a class="im" href="index.html?c=${c}#map" aria-label="${esc(C.name)} 일정 짜기"><img src="${img}" alt="${esc(C.name)}"></a>`:`<div class="im"><img src="${img}" alt="${esc(C.name)}"></div>`):''}<div class="tb"><div class="th"><h2>${esc(C.name)}</h2><span class="mv"><button type="button" data-mv="${i}" data-by="-1" aria-label="${esc(C.name)} 앞으로" ${i?'':'disabled'}>↑</button><button type="button" data-mv="${i}" data-by="1" aria-label="${esc(C.name)} 뒤로" ${i<t.stops.length-1?'':'disabled'}>↓</button><button type="button" data-rm="${i}" aria-label="${esc(C.name)} 빼기">✕</button></span></div>
-   <div class="nt2"><button type="button" data-n="${i}" data-by="-1" aria-label="${esc(C.name)} 하루 줄이기" ${n?'':'disabled'}>−</button><output class="num">${n===null?'며칠?':n+'박'}</output><button type="button" data-n="${i}" data-by="1" aria-label="${esc(C.name)} 하루 늘리기">+</button><span class="num ${r.arrive===null?'sub':''}">${r.arrive===null?'앞 도시의 박 수를 정하면 날짜가 나옵니다':n===null?`${mdw(r.arrive)} 도착`:`${mdw(r.arrive)} ~ ${mdw(r.leave)}`}</span></div>
-   ${k?`<div class="ct"><p class="num">${n?`<b class="big">약 ${won(k.sum)}</b> <span class="sub sm">하루 ${won(k.sum/n)}</span>`:`<b class="big">하루 약 ${won(k.perDay)}</b> <span class="sub sm">숙소·세 끼·오토바이</span>`}</p><a class="btn ${n?'main':''}" href="index.html?c=${c}#map">${cnt?`일정 보기 · ${cnt}곳`:'일정 짜기'}</a></div>${n?`<details ${open.has(c)?'open':''} data-c="${c}"><summary>금액 내역</summary>${costRows(k)}</details>`:''}`:'<p class="sub sm">이 도시의 생활비는 들어 있지 않습니다.</p>'}</div></article>`;
+   <div class="nt2"><button type="button" data-n="${i}" data-by="-1" aria-label="${esc(C.name)} 하루 줄이기" ${n===null?'disabled':''}>−</button><output class="num">${n===null?'며칠?':n===0?'0박':n+'박'}</output><button type="button" data-n="${i}" data-by="1" aria-label="${esc(C.name)} 하루 늘리기">+</button><button type="button" class="dt-tog ${n===0?'on':''}" data-dt="${i}" aria-pressed="${n===0}">당일치기</button><span class="num ${r.arrive===null?'sub':''}">${r.arrive===null?'앞 도시의 박 수를 정하면 날짜가 나옵니다':n===null?`${mdw(r.arrive)} 도착`:n===0?`${mdw(r.arrive)} 당일`:`${mdw(r.arrive)} ~ ${mdw(r.leave)}`}</span></div>
+   ${k?`<div class="ct"><p class="num">${n>0?`<b class="big">약 ${won(k.sum)}</b> <span class="sub sm">하루 ${won(k.sum/n)}</span>`:n===0?`<b class="big">${k.sum?`약 ${won(k.sum)}`:'숙소 없음'}</b> <span class="sub sm">당일치기</span>`:`<b class="big">하루 약 ${won(k.perDay)}</b> <span class="sub sm">숙소·세 끼·오토바이</span>`}</p><a class="btn ${n!==null?'main':''}" href="index.html?c=${c}#map">${cnt?`일정 보기 · ${cnt}곳`:'일정 짜기'}</a></div>${n!==null?`<details ${open.has(c)?'open':''} data-c="${c}"><summary>금액 내역</summary>${costRows(k)}</details>`:''}`:'<p class="sub sm">이 도시의 생활비는 들어 있지 않습니다.</p>'}</div></article>`;
  }).join('');
  const un=S.stops.filter(s=>s.c!=='family'&&s.n===null&&T.cities[s.c]?.data);
  const hasMiss=missing.length>0;
@@ -227,7 +250,7 @@ function drawMapLayers(){
  const dotBoxes=ptsPx.map(q=>[q.x,q.y,30,30]);
  t.stops.forEach((r,i)=>{
   const fam=r.s.c==='family',q=ptsPx[i];
-  const label=nm(r.s.c).split('·')[0],d=r.arrive===null?'':r.leave===null?md(r.arrive)+'~':md(r.arrive)+'~'+md(r.leave);
+  const label=nm(r.s.c).split('·')[0],d=r.arrive===null?'':r.leave===null?md(r.arrive)+'~':r.s.n===0?md(r.arrive)+' 당일':md(r.arrive)+'~'+md(r.leave);
   const cw=Math.min(132,Math.max(label.length*13,d.length*7)+46),ch=d?40:30;
   const otherDots=dotBoxes.filter((_,j)=>j!==i);
   const chosen=TripLogic.pickTripLabelDir(q,cw,ch,put,mapSize,avoidBoxes.concat(otherDots));
@@ -432,12 +455,12 @@ function drawReorderPanel(dragIdx=-1){
  const prevScroll=ls.scrollTop;
  ls.innerHTML=t.stops.map((r,i)=>{
   const c=r.s.c,fam=c==='family',n=r.s.n;
-  const dateStr=fam?`${md(FAM[0])}~${md(FAM[1])} · 고정`:r.arrive===null?'날짜 미정':n===null?`${md(r.arrive)} 도착`:`${md(r.arrive)}~${md(r.leave)}`;
+  const dateStr=fam?`${md(FAM[0])}~${md(FAM[1])} · 고정`:r.arrive===null?'날짜 미정':n===null?`${md(r.arrive)} 도착`:n===0?`${md(r.arrive)} 당일`:`${md(r.arrive)}~${md(r.leave)}`;
   return `<div class="ro-r ${fam?'fam':''} ${i===dragIdx?'dragging':''}" data-ro-i="${i}">
    <button type="button" class="ro-h" data-ro-h="${i}" aria-label="${esc(nm(c))} 순서 옮기기 (위아래 화살표나 끌기)">⋮⋮</button>
    <em class="ro-num num">${i+1}</em>
    <div class="ro-info"><b>${esc(nm(c))}</b><span class="sub sm num">${esc(dateStr)}</span></div>
-   ${fam?'<span class="ro-fix sub sm">고정</span>':`<div class="ro-nt"><button type="button" data-ro-n="${i}" data-by="-1" aria-label="${esc(nm(c))} 하루 줄이기" ${n?'':'disabled'}>−</button><output class="num">${n===null?'며칠?':n+'박'}</output><button type="button" data-ro-n="${i}" data-by="1" aria-label="${esc(nm(c))} 하루 늘리기">+</button></div>`}
+   ${fam?'<span class="ro-fix sub sm">고정</span>':`<div class="ro-nt"><button type="button" data-ro-n="${i}" data-by="-1" aria-label="${esc(nm(c))} 하루 줄이기" ${n===null?'disabled':''}>−</button><output class="num">${n===null?'며칠?':n===0?'당일':n+'박'}</output><button type="button" data-ro-n="${i}" data-by="1" aria-label="${esc(nm(c))} 하루 늘리기">+</button></div>`}
   </div>`;
  }).join('');
  ls.scrollTop=prevScroll;
@@ -463,14 +486,25 @@ function syncReorderInPlace(){
   const numEl=row.querySelector('.ro-num');
   if(numEl)numEl.textContent=String(i+1);
   const dateEl=row.querySelector('.ro-info span');
-  if(dateEl)dateEl.textContent=fam?`${md(FAM[0])}~${md(FAM[1])} · 고정`:r.arrive===null?'날짜 미정':n===null?`${md(r.arrive)} 도착`:`${md(r.arrive)}~${md(r.leave)}`;
+  if(dateEl)dateEl.textContent=fam?`${md(FAM[0])}~${md(FAM[1])} · 고정`:r.arrive===null?'날짜 미정':n===null?`${md(r.arrive)} 도착`:n===0?`${md(r.arrive)} 당일`:`${md(r.arrive)}~${md(r.leave)}`;
   row.querySelectorAll('[data-ro-n]').forEach(b=>{b.dataset.roN=String(i)});
  });
+}
+function snapLegPrevs(){return {prevs:new Map(S.stops.map((s,i)=>[s.c,i?S.stops[i-1].c:'home'])),last:S.stops.at(-1)?.c||'home'}}
+function clearChangedLegs(before){
+ S.stops.forEach((s,i)=>{
+  s.leg=null;
+  const p=i?S.stops[i-1].c:'home';
+  if(before.prevs.get(s.c)!==p)delete s.night;
+ });
+ S.homeLeg=null;
+ if((S.stops.at(-1)?.c||'home')!==before.last)S.homeNight=null;
 }
 function stepRoDrag(clientY){
  if(!roDrag)return;
  const ls=$('.reorder .ro-ls');
  if(!ls)return;
+ const before=snapLegPrevs();
  let changed=false;
  while(roDrag.idx>0){
   const prevRow=ls.children[roDrag.idx-1];
@@ -493,8 +527,7 @@ function stepRoDrag(clientY){
   }else break;
  }
  if(changed){
-  S.stops.forEach(s=>s.leg=null);
-  S.homeLeg=null;
+  clearChangedLegs(before);
   again();
   syncReorderInPlace();
  }
@@ -543,9 +576,9 @@ $('.reorder').addEventListener('keydown',e=>{
  e.preventDefault();
  const i=+h.dataset.roH,by=e.key==='ArrowUp'?-1:1,j=i+by;
  if(j<0||j>=S.stops.length)return;
+ const before=snapLegPrevs();
  [S.stops[i],S.stops[j]]=[S.stops[j],S.stops[i]];
- S.stops.forEach(s=>s.leg=null);
- S.homeLeg=null;
+ clearChangedLegs(before);
  fit(again());
  drawReorderPanel(-1);
  $(`.reorder [data-ro-h="${j}"]`)?.focus({preventScroll:true});
@@ -555,7 +588,7 @@ $('.reorder').addEventListener('click',e=>{
  if(!nb)return;
  const i=+nb.dataset.roN,by=+nb.dataset.by;
  const s=S.stops[i];
- s.n=Math.max(0,(s.n??0)+by)||null;
+ s.n=TripLogic.stepNights(s.n,by);
  again();
  drawReorderPanel(-1);
  $(`.reorder [data-ro-n="${i}"][data-by="${by}"]`)?.focus({preventScroll:true});
@@ -642,8 +675,8 @@ document.addEventListener('keydown',e=>{
 $('.tl').addEventListener('toggle',e=>{const c=e.target.dataset?.c;if(c)e.target.open?open.add(c):open.delete(c)},true);
 $('.tl').addEventListener('change',e=>{
  const s=e.target;
- if(s.dataset.leg==='home')S.homeLeg=+s.value;
- else if(s.dataset.leg)S.stops[s.dataset.leg].leg=+s.value;
+ if(s.dataset.leg==='home'){S.homeLeg=+s.value;S.homeNight=null}
+ else if(s.dataset.leg){S.stops[s.dataset.leg].leg=+s.value;delete S.stops[s.dataset.leg].night}
  else return;
  again();
 });
@@ -661,15 +694,36 @@ $('.tl').addEventListener('click',e=>{
  if(d.n){
   const i=+d.n,s=S.stops[i],cardId='s-'+s.c;
   const prevTop=document.getElementById(cardId)?.getBoundingClientRect().top??null;
-  s.n=Math.max(0,(s.n??0)+ +d.by)||null;
+  s.n=TripLogic.stepNights(s.n,+d.by);
   again();
   if(prevTop!==null)keepCardInPlace(cardId,prevTop);
   $(`[data-n="${i}"][data-by="${d.by}"]`)?.focus({preventScroll:true});
+ }else if(d.dt){
+  const i=+d.dt,s=S.stops[i],cardId='s-'+s.c;
+  const prevTop=document.getElementById(cardId)?.getBoundingClientRect().top??null;
+  s.n=TripLogic.toggleDayTrip(s.n);
+  again();
+  if(prevTop!==null)keepCardInPlace(cardId,prevTop);
+  $(`[data-dt="${i}"]`)?.focus({preventScroll:true});
+ }else if(d.night!==undefined){
+  const k=d.night,legId=`leg-${k}`;
+  const prevTop=document.getElementById(legId)?.getBoundingClientRect().top??null;
+  if(k==='home'){
+   const curMv=lastTimeline?.home?.mv??0;
+   S.homeNight=curMv?0:1;
+  }else{
+   const i=+k,s=S.stops[i],curMv=lastTimeline?.stops?.[i]?.mv??TripLogic.legNight(s?.night,null);
+   if(s)s.night=curMv?0:1;
+  }
+  again();
+  if(prevTop!==null)keepCardInPlace(legId,prevTop);
+  $(`[data-night="${k}"]`)?.focus({preventScroll:true});
  }else if(d.mv){
   const a=S.stops,i=+d.mv,by=+d.by,j=i+by,cid=a[i].c,cardId='s-'+cid;
   const prevTop=document.getElementById(cardId)?.getBoundingClientRect().top??null;
+  const before=snapLegPrevs();
   [a[i],a[j]]=[a[j],a[i]];
-  a.forEach(s=>s.leg=null);S.homeLeg=null;
+  clearChangedLegs(before);
   fit(again());
   if(prevTop!==null)keepCardInPlace(cardId,prevTop);
   const sameBtn=$(`[data-mv="${j}"][data-by="${by}"]`);

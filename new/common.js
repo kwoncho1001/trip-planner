@@ -173,7 +173,38 @@ function insertCityInStops(stops,id,getPt,atIdx,opts){
  const idx=atIdx!==null&&atIdx!==undefined?atIdx:bestInsertIndex(list,getPt(id),getPt,insOpts);
  list.splice(idx,0,{c:id,n:null,leg:null});
  list.forEach(s=>s.leg=null);
+ if(list[idx+1]&&'night'in list[idx+1])delete list[idx+1].night;
  return {stops:list,inserted:true,idx};
+}
+function stepNights(cur,delta){
+ if(delta>0)return cur===null||cur===undefined?1:cur+delta;
+ if(delta<0){
+  if(cur===null||cur===undefined||cur<=0)return null;
+  return cur+delta;
+ }
+ return cur??null;
+}
+function toggleDayTrip(cur){return cur===0?null:0}
+function legNight(stopNight,leg){
+ if(stopNight===0||stopNight===1)return stopNight;
+ return leg?.night?1:0;
+}
+function computeTimeline(stops,homeLeg,homeNight,cfg){
+ let day=cfg.start,prev='home',seg={from:cfg.start,to:null,nights:0,move:0,open:0};
+ const out=[],segs=[],fam=cfg.fam,legsOfFn=cfg.legsOf||(()=>[]);
+ for(const s of stops||[]){
+  const legs=legsOfFn(prev,s.c),idx=s.leg!=null&&legs[s.leg]?s.leg:defaultLegIndex(legs),leg=legs[idx],mv=legNight(s.night,leg);
+  const r={s,legs,leg,legIdx:idx,prev,mv,arrive:day===null?null:day+mv};
+  seg.move+=mv;
+  if(s.c==='family'){seg.to=fam[0];seg.end=r.arrive;segs.push(seg);r.due=r.arrive;r.arrive=fam[0];r.leave=day=fam[1];seg={from:fam[1],to:null,nights:0,move:0,open:0}}
+  else{if(s.n===null)seg.open++;else seg.nights+=s.n;r.leave=day=r.arrive===null||s.n===null?null:r.arrive+s.n}
+  out.push(r);prev=s.c;
+ }
+ const legs=legsOfFn(prev,'home'),hIdx=homeLeg!=null&&legs[homeLeg]?homeLeg:defaultLegIndex(legs),hLeg=legs[hIdx],hMv=legNight(homeNight,hLeg);
+ const home={legs,leg:hLeg,legIdx:hIdx,prev,mv:hMv,arrive:day===null?null:day+hMv};
+ seg.move+=hMv;seg.to=cfg.end;segs.push(seg);
+ for(const g of segs)g.left=g.to-g.from-g.move-g.nights;
+ return{stops:out,home,segs};
 }
 function defaultBedPrice(D,cityCfg,allCities){
  if(typeof cityCfg?.bed==='number'&&Number.isFinite(cityCfg.bed)&&cityCfg.bed>0){
@@ -610,17 +641,20 @@ function clusterPins(points,radiusPx=36){
  return out;
 }
 function calcCityCost(C,D,p,n,custom,allCities){
- const pl=D.places,rawIds=[...new Set(p.days.flatMap(d=>d.ids))],ids=rawIds.filter(i=>pl[i]),placed=rawIds.filter(i=>pl[i]||String(i).startsWith('rent-')).length,N=n??0,base=(custom||[]).find(x=>x.id===p.base)||pl[p.base],defBed=defaultBedPrice(D,C,allCities),bed=base?.krw||defBed.krw;
+ const pl=D.places,rawIds=[...new Set(p.days.flatMap(d=>d.ids))],ids=rawIds.filter(i=>pl[i]),placed=rawIds.filter(i=>pl[i]||String(i).startsWith('rent-')).length,N=n??0,isDayTrip=n===0,base=(custom||[]).find(x=>x.id===p.base)||pl[p.base],defBed=defaultBedPrice(D,C,allCities),bed=base?.krw||defBed.krw;
  const eats=ids.filter(i=>pl[i].k==='eat'),known=eats.filter(i=>pl[i].v),see=ids.filter(i=>pl[i].k==='see'),ps=C.pass,pd=ps?p.days.filter(d=>d.ids.some(i=>pl[i]&&ps.ids.includes(i))).length:0,step=pd?ps.steps.find(s=>s[0]>=pd)||ps.steps.at(-1):null;
  const mealKrw=Number.isFinite(C.mealKrw)?C.mealKrw:0;
  const hasBike=Boolean(C.bike)&&Number.isFinite(C.bikeKrw)&&C.bikeKrw>0;
  const bikeKrw=hasBike?C.bikeKrw:0;
- const meals=known.filter(i=>pl[i].meal).length,rest=Math.max(0,N*3-meals),food=rest*mealKrw+known.reduce((a,i)=>a+pl[i].v,0),fee=see.reduce((a,i)=>a+(pl[i].v||0),0)+(step?step[2]:0),bikeN=hasBike?Math.min(p.bike??N,N):0;
+ const bikeMax=isDayTrip?1:N;
+ const meals=known.filter(i=>pl[i].meal).length,rest=Math.max(0,N*3-meals),food=rest*mealKrw+known.reduce((a,i)=>a+pl[i].v,0),fee=see.reduce((a,i)=>a+(pl[i].v||0),0)+(step?step[2]:0),bikeN=hasBike?Math.min(p.bike??N,bikeMax):0;
  const unknown=[...see.filter(i=>pl[i].v==null&&!ps?.ids.includes(i)),...eats.filter(i=>!pl[i].v)].map(i=>pl[i].name);
- const rows=[['숙소',bed*N,`${base?`${base.name} ${base.priceNote?'최저 ':''}`:`${defBed.desc} · `}${bed.toLocaleString()}원 × ${N}박`],['밥',food,`${known.length?`담은 식당 ${known.length}곳 + `:''}한 끼 ${C.meal} × ${rest}끼`]];
+ const bedDesc=isDayTrip?'당일치기 (숙소 없음)':`${base?`${base.name} ${base.priceNote?'최저 ':''}`:`${defBed.desc} · `}${bed.toLocaleString()}원 × ${N}박`;
+ const foodDesc=isDayTrip&&!known.length?'당일치기 (담은 식당 없음)':`${known.length?`담은 식당 ${known.length}곳 + `:''}한 끼 ${C.meal} × ${rest}끼`;
+ const rows=[['숙소',bed*N,bedDesc],['밥',food,foodDesc]];
  if(hasBike)rows.push(['오토바이',bikeN*bikeKrw,`하루 ${C.bike} × ${bikeN}일`]);
  rows.push(['입장료',fee,see.length?`담은 볼 곳 ${see.length}곳${step?`, 앙코르 ${step[0]}일권 ${step[1]}`:''}`:'담은 볼 곳 없음']);
- return{rows,sum:rows.reduce((a,r)=>a+r[1],0),perDay:bed+3*mealKrw+bikeKrw,unknown,bikeN,N,placed,defBed};
+ return{rows,sum:rows.reduce((a,r)=>a+r[1],0),perDay:bed+3*mealKrw+bikeKrw,unknown,bikeN,bikeMax,N,placed,defBed};
 }
 const MAP_ZOOM_OPTS={zoomSnap:0,zoomDelta:0.5};
 function wheelEventToZoomDelta(e){
@@ -631,7 +665,7 @@ function wheelEventToZoomDelta(e){
  if(e.ctrlKey)return Math.max(-0.5,Math.min(0.5,-dy/100));
  return Math.max(-0.5,Math.min(0.5,-dy/360));
 }
-const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,isFamilyCity,filterGapCandidates,eulReul,kindOf,canPlanKind,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins,calcCityCost};
+const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,isFamilyCity,filterGapCandidates,eulReul,kindOf,canPlanKind,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,stepNights,toggleDayTrip,legNight,computeTimeline,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins,calcCityCost};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */
@@ -956,15 +990,9 @@ var dn=s=>Date.parse(s+'T00:00:00Z')/864e5,md=n=>{const d=new Date(n*864e5);retu
 var START=dn(T.start),END=dn(T.end),FAM=[dn(T.family.from),dn(T.family.to)];
 var legsOf=(a,b)=>T.legs[a+'>'+b]||[];
 // 앞에서부터 도착일을 이어 간다. 박 수를 안 정한 도시 뒤는 가족 여행(날짜 고정) 전까지 비워 둔다
-function timeline(){let day=START,prev='home',seg={from:START,to:null,nights:0,move:0,open:0};const out=[],segs=[];
- for(const s of S.stops){const legs=legsOf(prev,s.c),idx=s.leg!=null&&legs[s.leg]?s.leg:defaultLegIndex(legs),leg=legs[idx],mv=leg?.night||0,r={s,legs,leg,legIdx:idx,prev,arrive:day===null?null:day+mv};seg.move+=mv;
-  if(s.c==='family'){seg.to=FAM[0];seg.end=r.arrive;segs.push(seg);r.due=r.arrive;r.arrive=FAM[0];r.leave=day=FAM[1];seg={from:FAM[1],to:null,nights:0,move:0,open:0}}
-  else{if(s.n===null)seg.open++;else seg.nights+=s.n;r.leave=day=r.arrive===null||s.n===null?null:r.arrive+s.n}
-  out.push(r);prev=s.c}
- const legs=legsOf(prev,'home'),hIdx=S.homeLeg!=null&&legs[S.homeLeg]?S.homeLeg:defaultLegIndex(legs),home={legs,leg:legs[hIdx],legIdx:hIdx,prev,arrive:day===null?null:day+(legs[hIdx]?.night||0)};seg.move+=home.leg?.night||0;seg.to=END;segs.push(seg);
- for(const g of segs)g.left=g.to-g.from-g.move-g.nights;return{stops:out,home,segs}}
+function timeline(){return computeTimeline(S.stops,S.homeLeg,S.homeNight,{start:START,end:END,fam:FAM,legsOf})}
 
 /* 예상 금액: 숙소 + 밥 + 오토바이 + 입장료. 도시 사이 이동은 따로 센다 */
 function cost(c,n){const C=T.cities[c],D=C?.data;if(!D)return null;return calcCityCost(C,D,plan0(c),n,getCityCustomStays(c),T.cities)}
-var costRows=(k,c)=>`<div class="cr2 num">${k.rows.map(([a,v,t])=>`<div><span>${a}</span><span class="sub sm">${a==='오토바이'&&c?`하루 ${T.cities[c].bike} × <button class="mini" data-bike="-1" aria-label="오토바이 하루 줄이기" ${k.bikeN?'':'disabled'}>−</button>${k.bikeN}일<button class="mini" data-bike="1" aria-label="오토바이 하루 늘리기" ${k.bikeN<k.N?'':'disabled'}>+</button>`:esc(t)}</span><b>${won(v)}</b></div>`).join('')}</div>${k.unknown.length?`<p class="sm sub">값을 몰라 빠진 곳: ${k.unknown.map(esc).join(', ')}</p>`:''}`;
+var costRows=(k,c)=>`<div class="cr2 num">${k.rows.map(([a,v,t])=>`<div><span>${a}</span><span class="sub sm">${a==='오토바이'&&c?`하루 ${T.cities[c].bike} × <button class="mini" data-bike="-1" aria-label="오토바이 하루 줄이기" ${k.bikeN?'':'disabled'}>−</button>${k.bikeN}일<button class="mini" data-bike="1" aria-label="오토바이 하루 늘리기" ${k.bikeN<(k.bikeMax??k.N)?'':'disabled'}>+</button>`:esc(t)}</span><b>${won(v)}</b></div>`).join('')}</div>${k.unknown.length?`<p class="sm sub">값을 몰라 빠진 곳: ${k.unknown.map(esc).join(', ')}</p>`:''}`;
 }

@@ -69,7 +69,7 @@ function isEmptyPart(k,v){
  if(k==='route'){
   const stops=Array.isArray(v?.stops)?v.stops:[];
   const onlyFam=stops.length===0||(stops.length===1&&stops[0]?.c==='family');
-  return onlyFam&&v?.homeLeg==null;
+  return onlyFam&&v?.homeLeg==null&&v?.homeNight==null;
  }
  if(k.startsWith('city:')){
   if(v?.base)return false;
@@ -86,7 +86,7 @@ function isEmptyPart(k,v){
 function extractParts(state,staysMap){
  const parts={};
  const st=state&&typeof state==='object'?state:{};
- const route={stops:Array.isArray(st.stops)?st.stops.map(s=>({...s})):[],homeLeg:st.homeLeg??null};
+ const route={stops:Array.isArray(st.stops)?st.stops.map(s=>({...s})):[],homeLeg:st.homeLeg??null,...(st.homeNight!=null?{homeNight:st.homeNight}:{})};
  parts.route=route;
  const cities=st.city&&typeof st.city==='object'?st.city:{};
  for(const [cid,cv] of Object.entries(cities)){
@@ -103,7 +103,7 @@ function isLocalPlanEmpty(state,staysMap){
  const st=state&&typeof state==='object'?state:{};
  const stops=Array.isArray(st.stops)?st.stops:[];
  if(stops.length>1||(stops.length===1&&stops[0]?.c!=='family'))return false;
- if(st.homeLeg!=null)return false;
+ if(st.homeLeg!=null||st.homeNight!=null)return false;
  const cities=st.city&&typeof st.city==='object'?st.city:{};
  for(const cv of Object.values(cities)){
   if(!cv||typeof cv!=='object')continue;
@@ -125,7 +125,7 @@ function isRemotePlanEmpty(remote){
  if(route){
   const stops=Array.isArray(route.stops)?route.stops:[];
   if(stops.length>1||(stops.length===1&&stops[0]?.c!=='family'))return false;
-  if(route.homeLeg!=null)return false;
+  if(route.homeLeg!=null||route.homeNight!=null)return false;
  }
  for(const [k,p] of Object.entries(parts)){
   if(k==='route')continue;
@@ -264,7 +264,7 @@ function mergeDocs(localDoc,remoteDoc,nowIso){
     if(k==='route'&&rp?.v&&typeof rp.v==='object'&&v&&typeof v==='object'){
      const extra={};
      for(const [fk,fv] of Object.entries(rp.v)){
-      if(fk!=='stops'&&fk!=='homeLeg')extra[fk]=fv;
+      if(fk!=='stops'&&fk!=='homeLeg'&&fk!=='homeNight')extra[fk]=fv;
      }
      if(Object.keys(extra).length)v={...extra,...v};
     }
@@ -288,7 +288,7 @@ function partsEqual(localParts,remoteDoc){
   }else if(k==='route'){
    const lr=lv||{stops:[],homeLeg:null};
    const rr=rv||{stops:[],homeLeg:null};
-   if(canonicalStringify({stops:lr.stops||[],homeLeg:lr.homeLeg??null})!==canonicalStringify({stops:rr.stops||[],homeLeg:rr.homeLeg??null}))return false;
+   if(canonicalStringify({stops:lr.stops||[],homeLeg:lr.homeLeg??null,homeNight:lr.homeNight??null})!==canonicalStringify({stops:rr.stops||[],homeLeg:rr.homeLeg??null,homeNight:rr.homeNight??null}))return false;
   }else{
    if(canonicalStringify(lv||null)!==canonicalStringify(rv||null))return false;
   }
@@ -304,6 +304,8 @@ function applyDocToLocal(doc,prevState,prevStaysMap){
   const rv=parts.route.v;
   if(Array.isArray(rv.stops))nextState.stops=rv.stops.map(s=>({...s}));
   if('homeLeg' in rv)nextState.homeLeg=rv.homeLeg;
+  if('homeNight' in rv)nextState.homeNight=rv.homeNight;
+  else delete nextState.homeNight;
  }
  const nextStays={...(prevStaysMap&&typeof prevStaysMap==='object'?prevStaysMap:{})};
  const extraParts={};
@@ -336,7 +338,7 @@ function summarizePlan(doc,cityNameOf){
   return cityCount?`도시 일정 ${cityCount}곳`:'빈 일정';
  }
  const nights=items.reduce((a,s)=>a+(typeof s.n==='number'&&s.n>0?s.n:0),0);
- const names=items.slice(0,4).map(s=>`${nm(s.c)}${s.n?` ${s.n}박`:''}`);
+ const names=items.slice(0,4).map(s=>`${nm(s.c)}${s.n===0?' 당일':s.n?` ${s.n}박`:''}`);
  const more=items.length>4?` 외 ${items.length-4}곳`:'';
  return `${names.join(' · ')}${more}${nights?` (총 ${nights}박)`:''}`;
 }
