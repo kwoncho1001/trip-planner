@@ -341,89 +341,178 @@ function side(){const s=$('.sd');
  s.innerHTML=head+listHtml;s.scrollTop=U.scroll;$('.tb7 .on',s)?.scrollIntoView?.({inline:'nearest',block:'nearest'});
  const os=$('.ord-sel',s);if(os)os.onchange=e=>{U.ord=e.target.value;U.scroll=0;side()};
  const ks=$('.kind-sel',s);if(ks)ks.onchange=e=>{U.seeKind=e.target.value;U.scroll=0;side();drawPins()}}
-function plan(){const d=day(),w=wd(Y.d),L0=d.ids.map(i=>by[i]).filter(Boolean),b=by[Y.base],r=TL(),dt=dateOf(Y.d);let sum=0,prev=b;const leg=(x,y)=>{const k=km(x,y);sum+=k;return `<div class="gap num">직선 ${dist(k)} · <a target="_blank" rel="noopener" href="${go2(y,x)}">길 보기</a></div>`};
- const rows=L0.map((p,i)=>{const g=i===0&&myPos?`<div class="gap num">내 위치에서 직선 ${dist(km(myPos,p))} · <a target="_blank" rel="noopener" href="${go2(p)}">길 보기</a></div>`:prev?leg(prev,p):'';prev=p;const title=placeTitle(p),bad=hours(p,w)?.length===0,hTxt=hourText(p,w,true),fTxt=p.fee||'',metaHtml=[hTxt&&`<span class="st-m ${bad?'bad':'sub'}">${esc(hTxt)}</span>`,fTxt&&`<span class="st-m sub">${esc(fTxt)}</span>`].filter(Boolean).join('<span class="st-sep sub">·</span>');return `<div class="st-w" data-i="${i}">${g}<div class="st1" draggable="true" data-i="${i}"><button type="button" class="st-h" data-st-h="${i}" aria-label="${esc(title)} 순서 옮기기">⋮⋮</button><i>${i+1}</i><button class="im" data-open="${p.id}" aria-label="${esc(title)} 자세히">${pic(p)}</button><button class="st-tx" data-open="${p.id}"><b>${esc(title)}</b>${metaHtml?`<span class="st-meta sm num">${metaHtml}</span>`:''}</button><span class="mv"><button type="button" class="mv-d" data-move-day="${p.id}" aria-label="${esc(title)} 다른 날로 옮기기">옮기기</button><button type="button" data-mv="${i}" aria-label="위로" ${i?'':'disabled'}>↑</button><button type="button" data-day="${p.id}" data-x aria-label="빼기">✕</button><button type="button" class="mv-more" data-move-day="${p.id}" aria-label="${esc(title)} 옮기기·빼기">⋯</button></span></div></div>`}).join('');
- const back=b&&L0.length?leg(prev,b)+'<p class="sm sub" style="padding-left:36px">숙소로 돌아옴</p>':'',n=r?.s.n??null,k=cost(CITY,n),spend=L0.reduce((a,p)=>a+(kindOf(p)==='rent'?0:(p.v||0)),0),pass=L0.some(p=>p.pass);
+const IC_GRIP='<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><circle cx="4.5" cy="3" r="1.15"/><circle cx="9.5" cy="3" r="1.15"/><circle cx="4.5" cy="7" r="1.15"/><circle cx="9.5" cy="7" r="1.15"/><circle cx="4.5" cy="11" r="1.15"/><circle cx="9.5" cy="11" r="1.15"/></svg>';
+const IC_MORE='<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>';
+const IC_EXT='<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 8.5 3.5M4.5 3.5h4v4"/></svg>';
+function plan(){const d=day(),w=wd(Y.d),L0=d.ids.map(i=>by[i]).filter(Boolean),b=by[Y.base],r=TL(),dt=dateOf(Y.d);let sum=0,prev=b;const leg=(x,y)=>{const k=km(x,y);sum+=k;return `<div class="gap num"><span>직선 ${dist(k)}</span><a class="gap-go" target="_blank" rel="noopener" href="${go2(y,x)}">길 보기${IC_EXT}</a></div>`};
+ const rows=L0.map((p,i)=>{const g=i===0&&myPos?`<div class="gap num"><span>내 위치에서 직선 ${dist(km(myPos,p))}</span><a class="gap-go" target="_blank" rel="noopener" href="${go2(p)}">길 보기${IC_EXT}</a></div>`:prev?leg(prev,p):'';prev=p;const title=placeTitle(p),bad=hours(p,w)?.length===0,hTxt=hourText(p,w,true),fTxt=p.fee||'',metaHtml=[hTxt&&`<span class="st-m ${bad?'bad':'sub'}">${esc(hTxt)}</span>`,fTxt&&`<span class="st-m sub">${esc(fTxt)}</span>`].filter(Boolean).join('<span class="st-sep sub">·</span>');return `<div class="st-w" data-i="${i}">${g}<div class="st1" data-i="${i}" data-id="${p.id}"><button type="button" class="st-h" data-st-h="${i}" aria-label="${esc(title)} 순서 옮기기" title="끌어서 순서 바꾸기">${IC_GRIP}</button><i class="st-num num">${i+1}</i><button type="button" class="im" data-open="${p.id}" aria-label="${esc(title)} 자세히">${pic(p)}</button><button type="button" class="st-tx" data-open="${p.id}" title="${esc(title)}"><b>${esc(title)}</b>${metaHtml?`<span class="st-meta sm num">${metaHtml}</span>`:''}</button><button type="button" class="st-more" data-move-day="${p.id}" aria-label="${esc(title)} 옮기기·빼기" title="날짜 옮기기·빼기">${IC_MORE}</button></div></div>`}).join('');
+ const back=b&&L0.length?leg(prev,b)+'<div class="gap-end sm sub"><i></i><span>숙소로 돌아옴</span></div>':'',n=r?.s.n??null,k=cost(CITY,n),spend=L0.reduce((a,p)=>a+(kindOf(p)==='rent'?0:(p.v||0)),0),pass=L0.some(p=>p.pass);
  const tripUrl=TripLogic.tripComStayUrl(CITY,r?.arrive,r?.leave);
- const stayAddBig=tripUrl?`<a class="btn main" target="_blank" rel="noopener" href="${esc(tripUrl)}" data-stay-add>숙소 직접 넣기</a>`:`<button type="button" class="btn main" data-stay-add>숙소 직접 넣기</button>`;
- const stayAddSm=tripUrl?`<a class="btn sm-stay" target="_blank" rel="noopener" href="${esc(tripUrl)}" data-stay-add aria-label="숙소 직접 넣기">+</a>`:`<button type="button" class="btn sm-stay" data-stay-add aria-label="숙소 직접 넣기">+</button>`;
+ const stayAddBig=tripUrl?`<a class="btn main stay-add-big" target="_blank" rel="noopener" href="${esc(tripUrl)}" data-stay-add>숙소 직접 넣기</a>`:`<button type="button" class="btn main stay-add-big" data-stay-add>숙소 직접 넣기</button>`;
+ const stayAddSm=tripUrl?`<a class="btn sm-stay" target="_blank" rel="noopener" href="${esc(tripUrl)}" data-stay-add aria-label="숙소 직접 넣기" title="숙소 추가">+</a>`:`<button type="button" class="btn sm-stay" data-stay-add aria-label="숙소 직접 넣기" title="숙소 추가">+</button>`;
  const baseHtml=CUSTOM_STAYS.length?`<div class="base-row"><select aria-label="출발하는 숙소"><option value="">출발 숙소 없음</option>${CUSTOM_STAYS.map(p=>`<option value="${p.id}" ${p.id===Y.base?'selected':''}>${esc(p.name)} · ${p.krw.toLocaleString()}원</option>`).join('')}</select>${stayAddSm}${b?.custom?`<button type="button" class="btn sm-stay" data-stay-edit="${b.id}">고치기</button>`:''}</div>`:stayAddBig;
- $('.dy').innerHTML=`<div class="stay"><span>${NAME}에서 자는 밤</span>${r?`<div class="nt2"><button data-n="-1" aria-label="하루 줄이기" ${n===null?'disabled':''}>−</button><output class="num">${n===null?'미정':n===0?'0박':n+'박'}</output><button data-n="1" aria-label="하루 늘리기">+</button><button type="button" class="dt-tog ${n===0?'on':''}" data-daytrip aria-pressed="${n===0}">당일치기</button></div><p class="sub sm num">${r.arrive===null?'앞 도시의 박 수를 정하면 날짜가 나옵니다.':n===null?`${mdw(r.arrive)} 도착`:n===0?`${mdw(r.arrive)} 당일치기`:`${mdw(r.arrive)} ~ ${mdw(r.leave)}`}</p>`:'<p class="sub sm">전체 여행에 들어 있지 않은 도시입니다.</p><button type="button" class="btn main stay-add-trip" data-add-trip>전체 여행에 넣기</button>'}</div>
- <div class="dt2">${Y.days.map((_,i)=>{const x=dateOf(i);return `<button data-d="${i}" class="num ${i===Y.d?'on':''} ${n!==null&&i>n?'out':''}">${x===null?`${i+1}일차`:md(x)+`<small>${W[wdOf(x)]}</small>`}</button>`}).join('')}<button data-newday aria-label="하루 더하기">+</button></div>${n!==null&&Y.d>n?'<p class="bad sm">머무는 날 밖의 하루입니다.</p>':''}${dt===null?`<div class="wd" role="group" aria-label="요일">${W.map((x,i)=>`<button data-wd="${i}" class="${i===d.wd?'on':''}">${x}</button>`).join('')}</div>`:''}<div class="base"><i></i>${baseHtml}</div><div class="st-ls" style="margin-top:10px">${rows||'<p class="sub" style="padding:16px 0">장소 목록에서 + 를 누르면 여기에 순서대로 들어갑니다.</p>'}</div>${back}${L0.length?`<div class="sum num"><b>${L0.length}곳 · 직선 합계 ${dist(sum)}</b><p class="sub sm">입장료와 식당 ${won(spend)}${pass?' + 앙코르 입장권':''}. 실제 길은 직선보다 깁니다.</p></div>`:''}${Y.days.length>1&&!L0.length&&(n===null||Y.days.length>n+1)?`<button class="btn" data-delday style="margin-top:12px">이 하루 지우기</button>`:''}
- <div class="sum"><p class="num"><b class="big">${n>0?`${NAME} 약 ${won(k.sum)}`:n===0?`${NAME} 당일치기${k.sum?` · 약 ${won(k.sum)}`:''}`:`하루 약 ${won(k.perDay)}`}</b></p>${n!==null?costRows(k,CITY):'<p class="sub sm">자는 밤을 정하면 이 도시에서 쓸 돈이 나옵니다.</p>'}</div>`;
+ const dateNote=!r?'':r.arrive===null?'앞 도시의 박 수를 정하면 날짜가 나옵니다.':n===null?`${mdw(r.arrive)} 도착`:n===0?`${mdw(r.arrive)} 당일치기`:`${mdw(r.arrive)} ~ ${mdw(r.leave)}`;
+ const shortDate=r&&r.arrive!==null;
+ $('.dy').innerHTML=`<div class="stay"><div class="stay-hd"><span class="stay-title">${NAME}에서 자는 밤</span>${shortDate?`<span class="stay-dates sub sm num">${dateNote}</span>`:''}</div>${r?`<div class="nt2"><div class="nt-step"><button type="button" data-n="-1" aria-label="하루 줄이기" ${n===null?'disabled':''}>−</button><output class="num">${n===null?'미정':n===0?'0박':n+'박'}</output><button type="button" data-n="1" aria-label="하루 늘리기">+</button></div><button type="button" class="dt-tog ${n===0?'on':''}" data-daytrip aria-pressed="${n===0}">당일치기</button></div>${!shortDate?`<p class="stay-note sub sm">${dateNote}</p>`:''}`:'<p class="stay-note sub sm">전체 여행에 들어 있지 않은 도시입니다.</p><button type="button" class="btn main stay-add-trip" data-add-trip>전체 여행에 넣기</button>'}</div>
+ <div class="dt2" role="tablist" aria-label="날짜">${Y.days.map((_,i)=>{const x=dateOf(i);return `<button type="button" role="tab" aria-selected="${i===Y.d}" data-d="${i}" class="num ${i===Y.d?'on':''} ${n!==null&&i>n?'out':''}">${x===null?`${i+1}일차`:`<span>${md(x)}</span><small>${W[wdOf(x)]}</small>`}</button>`}).join('')}<button type="button" class="dt-add" data-newday aria-label="하루 더하기" title="하루 더하기">+</button></div>${n!==null&&Y.d>n?'<p class="bad sm dy-warn">머무는 날 밖의 하루입니다.</p>':''}${dt===null?`<div class="wd" role="group" aria-label="요일">${W.map((x,i)=>`<button type="button" data-wd="${i}" class="${i===d.wd?'on':''}">${x}</button>`).join('')}</div>`:''}<div class="base"><i aria-hidden="true"></i>${baseHtml}</div><div class="st-ls">${rows||'<div class="dy-empty"><p>아직 담은 곳이 없습니다</p><span class="sub sm">왼쪽 목록에서 + 를 누르면 이 날 일정에 순서대로 들어갑니다.</span></div>'}</div>${back}${L0.length?`<div class="sum dy-sum num"><b>${L0.length}곳 · 직선 합계 ${dist(sum)}</b><p class="sub sm">입장료와 식당 ${won(spend)}${pass?' + 앙코르 입장권':''}. 실제 길은 직선보다 깁니다.</p></div>`:''}${Y.days.length>1&&!L0.length&&(n===null||Y.days.length>n+1)?`<button type="button" class="btn dy-delday" data-delday>이 하루 지우기</button>`:''}
+ <div class="sum dy-budget"><p class="num"><b class="big">${n>0?`${NAME} 약 ${won(k.sum)}`:n===0?`${NAME} 당일치기${k.sum?` · 약 ${won(k.sum)}`:''}`:`하루 약 ${won(k.perDay)}`}</b></p>${n!==null?costRows(k,CITY):'<p class="sub sm">자는 밤을 정하면 이 도시에서 쓸 돈이 나옵니다.</p>'}</div>`;
  const bSel=$('.base select');if(bSel)bSel.onchange=e=>{Y.base=e.target.value;syncStays();save();plan();side();drawPins();fitDay()};
  const onDay=$('.dy .dt2 .on');if(onDay&&phone())onDay.scrollIntoView({inline:'center',block:'nearest'})}
-/* Pointer Events 드래그 정렬 (내 하루) */
-let stDrag=null;
-function syncStInPlace(){
- const ls=$('.dy .st-ls');if(!ls)return;
- [...ls.children].forEach((w,i)=>{
-  w.dataset.i=String(i);
-  const r=w.querySelector('.st1');if(r)r.dataset.i=String(i);
-  const h=w.querySelector('.st-h');if(h)h.dataset.stH=String(i);
-  const num=w.querySelector('.st1>i');if(num)num.textContent=String(i+1);
-  const mv=w.querySelector('[data-mv]');if(mv){mv.dataset.mv=String(i);mv.disabled=i===0}
- });
-}
-function stepStDrag(clientY){
- if(!stDrag)return;
- const ls=$('.dy .st-ls');if(!ls)return;
- const a=day().ids;
- let changed=false;
- while(stDrag.idx>0){
-  const prevRow=ls.children[stDrag.idx-1];
-  const r=prevRow.getBoundingClientRect();
-  if(clientY<r.top+r.height/2){
-   [a[stDrag.idx-1],a[stDrag.idx]]=[a[stDrag.idx],a[stDrag.idx-1]];
-   ls.insertBefore(prevRow,stDrag.rowEl.nextSibling);
-   stDrag.idx--;changed=true;
-  }else break;
+/* Pointer Events 드래그 앤 드롭 정렬 (사이에 끼워 넣기 + 날짜 탭 드롭) */
+let stDrag=null,suppressClickUntil=0;
+function startStDrag(d){
+ const rect=d.cardEl.getBoundingClientRect();
+ d.active=true;
+ d.offsetX=d.startX-rect.left;
+ d.offsetY=d.startY-rect.top;
+ const ghost=d.cardEl.cloneNode(true);
+ ghost.className='st1 st-ghost';
+ ghost.style.cssText=`position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;margin:0;z-index:2200;pointer-events:none;`;
+ document.body.appendChild(ghost);
+ d.ghostEl=ghost;
+ const ls=$('.dy .st-ls');
+ if(ls){
+  const line=document.createElement('div');
+  line.className='st-drop-line';
+  line.hidden=true;
+  ls.appendChild(line);
+  d.lineEl=line;
  }
- while(stDrag.idx<ls.children.length-1){
-  const nextRow=ls.children[stDrag.idx+1];
-  const r=nextRow.getBoundingClientRect();
-  if(clientY>r.top+r.height/2){
-   [a[stDrag.idx+1],a[stDrag.idx]]=[a[stDrag.idx],a[stDrag.idx+1]];
-   ls.insertBefore(nextRow,stDrag.rowEl);
-   stDrag.idx++;changed=true;
-  }else break;
+ d.rowEl.classList.add('dragging');
+ document.body.classList.add('st-dragging');
+ const dy=$('.dy');
+ if(dy){
+  d.timer=setInterval(()=>{
+   if(!stDrag||!stDrag.active)return;
+   const r=dy.getBoundingClientRect();
+   let scrolled=false;
+   if(stDrag.curY<r.top+56){dy.scrollTop-=10;scrolled=true}
+   else if(stDrag.curY>r.bottom-56){dy.scrollTop+=10;scrolled=true}
+   if(scrolled)updateStDrag(stDrag.curX,stDrag.curY);
+  },24);
  }
- if(changed){save();syncStInPlace();drawPins()}
 }
-function stopStDrag(){
- if(!stDrag)return;
- if(stDrag.timer)clearInterval(stDrag.timer);
- stDrag.rowEl?.classList.remove('dragging');
+function clearStShift(){
+ for(const el of $$('.dy .st-w.shift-up,.dy .st-w.shift-dn'))el.classList.remove('shift-up','shift-dn');
+}
+function updateStDrag(clientX,clientY){
+ const d=stDrag;if(!d||!d.active)return;
+ const dx=clientX-d.startX,dyMove=clientY-d.startY;
+ if(d.ghostEl)d.ghostEl.style.transform=`translate3d(${dx}px,${dyMove}px,0) scale(1.01)`;
+ // 날짜 탭 위로 드래그했는지 확인
+ const dayBtns=[...$$('.dy .dt2 button[data-d]')];
+ let hitDay=null;
+ for(const btn of dayBtns){
+  const br=btn.getBoundingClientRect();
+  if(clientX>=br.left&&clientX<=br.right&&clientY>=br.top&&clientY<=br.bottom){
+   if(+btn.dataset.d!==Y.d)hitDay=btn;
+   break;
+  }
+ }
+ if(d.hoverDayBtn&&d.hoverDayBtn!==hitDay)d.hoverDayBtn.classList.remove('drop-target');
+ d.hoverDayBtn=hitDay;
+ if(hitDay){
+  hitDay.classList.add('drop-target');
+  if(d.lineEl)d.lineEl.hidden=true;
+  clearStShift();
+  d.targetIdx=null;
+  return;
+ }
+ // 같은 날 일정 항목 사이 삽입 위치 계산
+ const ls=$('.dy .st-ls');
+ if(!ls||!d.lineEl)return;
+ const rows=[...ls.querySelectorAll(':scope > .st-w')];
+ const cards=rows.map(w=>w.querySelector(':scope > .st1')).filter(Boolean);
+ if(!cards.length){d.lineEl.hidden=true;clearStShift();d.targetIdx=null;return}
+ const lsRect=ls.getBoundingClientRect();
+ const rects=cards.map(c=>c.getBoundingClientRect());
+ let slot=rects.length;
+ for(let i=0;i<rects.length;i++){
+  if(clientY<rects[i].top+rects[i].height/2){slot=i;break}
+ }
+ d.targetIdx=slot;
+ clearStShift();
+ if(slot===d.idx||slot===d.idx+1){
+  d.lineEl.hidden=true;
+  return;
+ }
+ if(slot>0)rows[slot-1]?.classList.add('shift-up');
+ if(slot<rows.length)rows[slot]?.classList.add('shift-dn');
+ let y;
+ if(slot===0)y=rects[0].top-lsRect.top-4;
+ else if(slot===rects.length)y=rects[rects.length-1].bottom-lsRect.top+4;
+ else y=(rects[slot-1].bottom+rects[slot].top)/2-lsRect.top;
+ d.lineEl.style.top=`${Math.round(y)}px`;
+ d.lineEl.hidden=false;
+}
+function stopStDrag(cancel=false){
+ const d=stDrag;if(!d)return;
  stDrag=null;
- refresh();
+ if(d.timer)clearInterval(d.timer);
+ clearStShift();
+ d.ghostEl?.remove();
+ d.lineEl?.remove();
+ d.rowEl?.classList.remove('dragging');
+ d.hoverDayBtn?.classList.remove('drop-target');
+ document.body.classList.remove('st-dragging');
+ if(!d.active){window.TripSync?.flushRedraw?.();return}
+ suppressClickUntil=performance.now()+260;
+ if(cancel){window.TripSync?.flushRedraw?.();return}
+ if(d.hoverDayBtn){
+  const to=+d.hoverDayBtn.dataset.d,snap=snapshotDays();
+  const res=TripLogic.movePlaceToDay(Y.days,d.id,to);
+  if(res.changed){
+   Y.days=res.days;
+   refresh();side();
+   toast(`${dayName(res.toIdx)}로 옮겼습니다`,{actionLabel:'되돌리기',ms:6000,onAction:()=>restoreDays(snap)});
+  }
+  window.TripSync?.flushRedraw?.();
+  return;
+ }
+ if(d.targetIdx!==null&&d.targetIdx!==d.idx&&d.targetIdx!==d.idx+1){
+  const a=day().ids;
+  const [moved]=a.splice(d.idx,1);
+  const insertAt=d.targetIdx>d.idx?d.targetIdx-1:d.targetIdx;
+  a.splice(insertAt,0,moved);
+  refresh();
+  const landed=$(`.dy .st1[data-id="${moved}"]`);
+  if(landed){
+   landed.classList.add('st-landed');
+   setTimeout(()=>landed.classList.remove('st-landed'),420);
+  }
+ }
  window.TripSync?.flushRedraw?.();
 }
 function bindDayDrag(){
  const dy=$('.dy');if(!dy)return;
  dy.addEventListener('pointerdown',e=>{
-  const h=e.target.closest('.st-h');if(!h)return;
-  e.preventDefault();
-  const rowEl=h.closest('.st-w');if(!rowEl)return;
-  const idx=+h.dataset.stH;
-  try{h.setPointerCapture(e.pointerId)}catch{}
-  rowEl.classList.add('dragging');
-  stDrag={idx,pid:e.pointerId,y:e.clientY,rowEl,timer:null};
-  stDrag.timer=setInterval(()=>{
-   if(!stDrag)return;
-   const r=dy.getBoundingClientRect();
-   let scrolled=false;
-   if(stDrag.y<r.top+48){dy.scrollTop-=10;scrolled=true}
-   else if(stDrag.y>r.bottom-48){dy.scrollTop+=10;scrolled=true}
-   if(scrolled)stepStDrag(stDrag.y);
-  },30);
+  if(stDrag||e.button>0)return;
+  const h=e.target.closest('.st-h');
+  const card=e.target.closest('.st1');
+  if(!card)return;
+  if(!h){
+   if(e.pointerType==='touch')return;
+   if(e.target.closest('.st-more'))return;
+  }
+  const rowEl=card.closest('.st-w');if(!rowEl)return;
+  const idx=+card.dataset.i,id=card.dataset.id;
+  if(h)e.preventDefault();
+  try{(h||card).setPointerCapture(e.pointerId)}catch{}
+  stDrag={idx,id,pid:e.pointerId,startX:e.clientX,startY:e.clientY,curX:e.clientX,curY:e.clientY,active:false,fromHandle:Boolean(h),rowEl,cardEl:card,ghostEl:null,lineEl:null,offsetX:0,offsetY:0,targetIdx:null,hoverDayBtn:null,timer:null};
+  if(h){startStDrag(stDrag);updateStDrag(e.clientX,e.clientY)}
  });
- dy.addEventListener('pointermove',e=>{
+ addEventListener('pointermove',e=>{
   if(!stDrag||e.pointerId!==stDrag.pid)return;
-  stDrag.y=e.clientY;stepStDrag(e.clientY);
+  stDrag.curX=e.clientX;stDrag.curY=e.clientY;
+  if(!stDrag.active){
+   if(Math.hypot(e.clientX-stDrag.startX,e.clientY-stDrag.startY)<6)return;
+   e.preventDefault();
+   startStDrag(stDrag);
+  }
+  updateStDrag(e.clientX,e.clientY);
  });
- dy.addEventListener('pointerup',e=>{if(stDrag&&e.pointerId===stDrag.pid)stopStDrag()});
- dy.addEventListener('pointercancel',e=>{if(stDrag&&e.pointerId===stDrag.pid)stopStDrag()});
- dy.addEventListener('lostpointercapture',e=>{if(stDrag&&e.pointerId===stDrag.pid)stopStDrag()});
+ addEventListener('pointerup',e=>{if(stDrag&&e.pointerId===stDrag.pid)stopStDrag(false)});
+ addEventListener('pointercancel',e=>{if(stDrag&&e.pointerId===stDrag.pid)stopStDrag(true)});
 }
 function drawPins(){if(!U)return;const {m}=U;window.TransitMap?.drawRail?.(m,U.rail);window.TransitMap?.drawMetro?.(m,U.metro,CITY);if(pickingStay){U.g.clearLayers();U.stops.clearLayers();return}const ids=day().ids.filter(i=>by[i]),sel=U.sel&&by[U.sel];U.ln.clearLayers();const path=[by[Y.base],...ids.map(i=>by[i]),by[Y.base]].filter(Boolean);if(ids.length&&path.length>1){const ll=path.map(p=>[p.lat,p.lng]);L.polyline(ll,{color:'#fff',weight:7,opacity:.85,interactive:false}).addTo(U.ln);L.polyline(ll,{color:'#0b6e4f',weight:4,dashArray:'2 9',interactive:false}).addTo(U.ln)}
  if(m.getZoom()<=13)window.TransitMap?.drawStops?.(m,U.stops,window.TRANSIT?.stops,{excludeCity:CITY,showBusMinZoom:7,nameMinZoom:11});
@@ -560,15 +649,15 @@ function openDayMenu(id,triggerEl=null){
  const p=by[id];if(!p)return;
  if(triggerEl)dayMenuTrigger=triggerEl;
  const el=ensureDayMenu(),cur=inDay(id),idx=cur===Y.d?day().ids.indexOf(id):-1;
- const ordHtml=idx>=0?`<div class="dm-ord"><button type="button" class="dm-it" data-dm-mv="-1" data-dm-id="${id}" ${idx===0?'disabled':''}>위로</button><button type="button" class="dm-it" data-dm-mv="1" data-dm-id="${id}" ${idx>=day().ids.length-1?'disabled':''}>아래로</button></div>`:'';
- el.innerHTML=`<div class="mbox dm-box" role="dialog" aria-modal="true" aria-label="${esc(placeTitle(p))} 날짜 고르기"><h2>${esc(placeTitle(p))}</h2>${ordHtml}<div class="dm-ls">${Y.days.map((_,i)=>`<button type="button" class="dm-it ${i===cur?'on':''}" data-dm-to="${i}" data-dm-id="${id}"><span>${esc(dayName(i))}</span>${i===cur?'<span class="sub sm">현재</span>':''}</button>`).join('')}<button type="button" class="dm-it" data-dm-to="new" data-dm-id="${id}"><span>새 날에 넣기</span></button>${cur>=0?`<button type="button" class="dm-it dm-rm" data-dm-to="-1" data-dm-id="${id}"><span>일정에서 빼기</span></button>`:''}</div><div class="macts"><button type="button" class="btn" data-dm-close>닫기</button></div></div>`;
+ const ordHtml=idx>=0?`<p class="dm-sec">순서</p><div class="dm-ord"><button type="button" class="dm-it" data-dm-mv="-1" data-dm-id="${id}" ${idx===0?'disabled':''}>위로</button><button type="button" class="dm-it" data-dm-mv="1" data-dm-id="${id}" ${idx>=day().ids.length-1?'disabled':''}>아래로</button></div>`:'';
+ el.innerHTML=`<div class="mbox dm-box" role="dialog" aria-modal="true" aria-label="${esc(placeTitle(p))} 날짜 고르기"><h2>${esc(placeTitle(p))}</h2>${ordHtml}<p class="dm-sec">날짜 옮기기</p><div class="dm-ls">${Y.days.map((_,i)=>`<button type="button" class="dm-it ${i===cur?'on':''}" data-dm-to="${i}" data-dm-id="${id}"><span>${esc(dayName(i))}</span>${i===cur?'<span class="sub sm">현재</span>':''}</button>`).join('')}<button type="button" class="dm-it" data-dm-to="new" data-dm-id="${id}"><span>새 날에 넣기</span></button></div>${cur>=0?`<button type="button" class="dm-it dm-rm" data-dm-to="-1" data-dm-id="${id}"><span>일정에서 빼기</span></button>`:''}<div class="macts"><button type="button" class="btn" data-dm-close>닫기</button></div></div>`;
  el.hidden=false;dayMenuOpen=true;
  cityOverlay.push('day-menu');
  el.querySelector('.dm-it:not(:disabled)')?.focus();
 }
 /* 누르기 */
 const refresh=()=>{save();syncBtns();if(U){plan();drawPins();if(!$('#use').hidden)U.sig=Y.d+day().ids.join()}};
-document.addEventListener('click',e=>{if(!e.target.closest('.find')||e.target.closest('#hits a')){hits.hidden=true;if(e.target.closest('#hits a'))q.value=''}
+document.addEventListener('click',e=>{if(performance.now()<suppressClickUntil&&e.target.closest('.dy')){e.preventDefault();e.stopPropagation();return}if(!e.target.closest('.find')||e.target.closest('#hits a')){hits.hidden=true;if(e.target.closest('#hits a'))q.value=''}
  const stayAdd=e.target.closest('[data-stay-add]');if(stayAdd){stayDraft=null;openStayModal({},stayAdd);return}
  const t=e.target.closest('button');if(!t)return;const d=t.dataset,inUse=!$('#use').hidden;
  if('dmClose'in d){closeDayMenu();return}
@@ -639,12 +728,10 @@ document.addEventListener('click',e=>{if(!e.target.closest('.find')||e.target.cl
  if(d.d){closeTapCard();Y.d=+d.d;refresh();side();fitDay();return}if('newday'in d){closeTapCard();Y.days.push({wd:(Y.days.at(-1).wd+1)%7,ids:[]});Y.d=Y.days.length-1;refresh();side();return}if('delday'in d){const snap=snapshotDays();closeTapCard();Y.days.splice(Y.d,1);Y.d=Math.max(0,Y.d-1);refresh();side();toast('하루를 지웠습니다',{actionLabel:'되돌리기',ms:6000,onAction:()=>restoreDays(snap)});return}
  if(d.wd){day().wd=+d.wd;refresh();if(!U.sel){U.scroll=$('.sd').scrollTop;side()}return}
  if(d.mv){const a=day().ids,i=+d.mv;[a[i-1],a[i]]=[a[i],a[i-1]];refresh()}});
-let dragI=null;document.addEventListener('dragstart',e=>{const r=e.target.closest?.('.st1');if(!r)return;dragI=+r.dataset.i;r.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragI)});
-document.addEventListener('dragover',e=>{const r=e.target.closest?.('.st1');if(dragI===null||!r)return;e.preventDefault();$$('.over').forEach(x=>x.classList.remove('over'));r.classList.add('over')});
-document.addEventListener('drop',e=>{const r=e.target.closest?.('.st1');if(dragI===null||!r)return;e.preventDefault();const a=day().ids,to=+r.dataset.i,[x]=a.splice(dragI,1);a.splice(to>dragI?to-1:to,0,x);dragI=null;refresh()});document.addEventListener('dragend',()=>{dragI=null;$$('.drag,.over').forEach(x=>x.classList.remove('drag','over'));window.TripSync?.flushRedraw?.()});
 document.addEventListener('mouseover',e=>{if(!U)return;const c=e.target.closest('[data-hov]');const id=c?.dataset.hov;if(id===U.hov)return;U.mk[U.hov]?.getElement()?.classList.remove('hh');U.hov=id;U.mk[id]?.getElement()?.classList.add('hh')});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
+  if(stDrag){stopStDrag(true);return}
   if(dayMenuOpen){closeDayMenu();return}
   if(clusterOpen){closeTapCard();return}
   if(pickingStay){endStayPick(true);return}
@@ -669,5 +756,5 @@ window.TripSync?.init?.({
    info(location.hash.slice(1).split('/'));
   }
  },
- canRedraw:()=>!stDrag&&dragI===null&&!dayMenuOpen&&!clusterOpen&&!pickingStay&&!($('#stay-modal')&&!$('#stay-modal').hidden),
+ canRedraw:()=>!stDrag&&!dayMenuOpen&&!clusterOpen&&!pickingStay&&!($('#stay-modal')&&!$('#stay-modal').hidden),
 });
