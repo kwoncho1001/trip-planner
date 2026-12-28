@@ -410,3 +410,24 @@ body.st-dragging,body.st-dragging *{cursor:grabbing!important;user-select:none!i
  :is(.dy .st1,.st1.st-ghost) .st-more{width:36px;height:40px}
  .dy .gap a.gap-go{min-height:32px;padding:0 9px}
 }
+
+/* 도시 넣을 위치 고르기 모달 & 다회 방문 배지 */
+.vt-tag{display:inline-flex;align-items:center;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--soft);border:1px solid var(--line);font-size:12px;font-weight:650;color:var(--sub);vertical-align:2px}
+.dy .stay-visits{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:2px}
+.dy .stay-visits button{min-height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:12.5px;font-weight:650;color:var(--sub);transition:transform .14s var(--ease),background-color .15s ease,border-color .15s ease,color .15s ease}
+.dy .stay-visits button:active{transform:scale(.97)}
+.dy .stay-visits button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.ins-box{display:flex;flex-direction:column;max-height:min(80dvh,560px)}
+.ins-box h2{margin-bottom:4px}
+.ins-sub{margin-bottom:12px;line-height:1.45}
+.ins-ls{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:grid;gap:6px;padding:2px 2px 4px}
+.ins-it{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;padding:9px 12px;border-radius:11px;border:1px solid var(--line);background:#fff;text-align:start;transition:transform .14s var(--ease),background-color .15s ease,border-color .15s ease}
+.ins-it:active{transform:scale(.98)}
+.ins-it.rec{border-color:rgb(11 110 79/.45);background:#eef7f3}
+.ins-tx{min-width:0;display:grid;gap:2px}
+.ins-tx b{font-size:14.5px;font-weight:650;line-height:1.3;color:var(--ink)}
+.ins-badge{flex:none;padding:2px 8px;border-radius:999px;background:var(--go);color:#fff;font-size:12px;font-weight:700;white-space:nowrap}
+@media(hover:hover) and (pointer:fine){
+ .ins-it:hover{background:var(--soft);border-color:#c6cbc7}
+ .ins-it.rec:hover{background:#e3f2eb;border-color:var(--go)}
+}

@@ -166,11 +166,19 @@ function matchesCityQuery(c,query){
  const hay=normalizeSearchText([c?.name,c?.alias,c?.latin,c?.country,c?.region,...(c?.knownFor||[])].filter(Boolean).join(' '));
  return hay.includes(q);
 }
+function stopCardId(stops,idx){
+ const c=stops?.[idx]?.c;
+ if(!c)return '';
+ const first=stops.findIndex(s=>s&&s.c===c);
+ return first===idx?`s-${c}`:`s-${c}-${idx}`;
+}
 function insertCityInStops(stops,id,getPt,atIdx,opts){
  const list=(stops||[]).map(s=>({...s}));
- if(!id||list.some(s=>s.c===id))return {stops:list,inserted:false,idx:-1};
+ if(!id)return {stops:list,inserted:false,idx:-1};
+ if((id==='family'||!opts?.allowDuplicate)&&list.some(s=>s.c===id))return {stops:list,inserted:false,idx:-1};
  const insOpts=opts?{...opts,candCountry:opts.getCountry?opts.getCountry(id):(getPt(id)?.country||'')}:undefined;
- const idx=atIdx!==null&&atIdx!==undefined?atIdx:bestInsertIndex(list,getPt(id),getPt,insOpts);
+ const rawIdx=atIdx!==null&&atIdx!==undefined?atIdx:bestInsertIndex(list,getPt(id),getPt,insOpts);
+ const idx=Math.max(0,Math.min(list.length,rawIdx));
  list.splice(idx,0,{c:id,n:null,leg:null});
  list.forEach(s=>s.leg=null);
  if(list[idx+1]&&'night'in list[idx+1])delete list[idx+1].night;
@@ -247,7 +255,7 @@ function missingBudgetItems(tl,cities,nameOf){
    items.push({type:'leg',idx:i,targetId:`leg-${i}`,label:`${nm(r.prev)} → ${nm(r.s.c)} 이동비`,altText:legAlt(r.legs)});
   }
   if(r.s.c!=='family'&&r.s.n&&!cities?.[r.s.c]?.data){
-   items.push({type:'city',id:r.s.c,targetId:`s-${r.s.c}`,label:`${nm(r.s.c)} 생활비`,altText:''});
+   items.push({type:'city',id:r.s.c,idx:i,targetId:stopCardId((tl?.stops||[]).map(x=>x.s),i),label:`${nm(r.s.c)} 생활비`,altText:''});
   }
  });
  if(tl?.home&&!tl.home.leg?.krw){
@@ -665,7 +673,7 @@ function wheelEventToZoomDelta(e){
  if(e.ctrlKey)return Math.max(-0.5,Math.min(0.5,-dy/100));
  return Math.max(-0.5,Math.min(0.5,-dy/360));
 }
-const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,isFamilyCity,filterGapCandidates,eulReul,kindOf,canPlanKind,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,insertCityInStops,stepNights,toggleDayTrip,legNight,computeTimeline,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins,calcCityCost};
+const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,isFamilyCity,filterGapCandidates,eulReul,kindOf,canPlanKind,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,stopCardId,insertCityInStops,stepNights,toggleDayTrip,legNight,computeTimeline,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins,calcCityCost};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */
