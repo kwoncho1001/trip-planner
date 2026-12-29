@@ -44,9 +44,11 @@ if(typeof window!=='undefined'){
 
  function drawRail(m,g){
   if(!g||!window.TRANSIT?.rail)return;
+  const dark=Boolean(window.TripTheme?.isDark?.());
+  const theme=dark?'dark':'light';
   const z=m.getZoom(),band=z>=11&&m._railInBase?3:z<=5?0:z<=7?1:2; // 가까이에서는 바탕 지도의 정밀한 선로를 쓴다
-  if(g._railBand===band)return;
-  g._railBand=band;
+  if(g._railBand===band&&g._railTheme===theme)return;
+  g._railBand=band;g._railTheme=theme;
   g.clearLayers();
   if(band===3)return;
   const pane=ensureRailPane(m);
@@ -55,13 +57,13 @@ if(typeof window!=='undefined'){
    const lines=decodedRail(kind,lod);
    if(!lines.length)return;
    if(z<=5){
-    L.polyline(lines,{pane,color:'#7b807d',weight:isHsr?1.8:1.3,opacity:.75,interactive:false}).addTo(g);
+    L.polyline(lines,{pane,color:dark?'#6b7280':'#7b807d',weight:isHsr?1.8:1.3,opacity:.8,interactive:false}).addTo(g);
    }else if(z<=7){
-    L.polyline(lines,{pane,color:'#474c49',weight:isHsr?2.8:2.2,opacity:.85,interactive:false}).addTo(g);
-    L.polyline(lines,{pane,color:'#fff',weight:isHsr?1.5:1.1,dashArray:'4 6',opacity:.9,interactive:false}).addTo(g);
+    L.polyline(lines,{pane,color:dark?'#9ca3af':'#474c49',weight:isHsr?2.8:2.2,opacity:.85,interactive:false}).addTo(g);
+    L.polyline(lines,{pane,color:dark?'#141618':'#fff',weight:isHsr?1.5:1.1,dashArray:'4 6',opacity:.9,interactive:false}).addTo(g);
    }else{
-    L.polyline(lines,{pane,color:'#3c413e',weight:isHsr?3.8:3,opacity:.88,interactive:false}).addTo(g);
-    L.polyline(lines,{pane,color:'#fff',weight:isHsr?2:1.5,dashArray:'6 8',opacity:.92,interactive:false}).addTo(g);
+    L.polyline(lines,{pane,color:dark?'#9ca3af':'#3c413e',weight:isHsr?3.8:3,opacity:.88,interactive:false}).addTo(g);
+    L.polyline(lines,{pane,color:dark?'#141618':'#fff',weight:isHsr?2:1.5,dashArray:'6 8',opacity:.92,interactive:false}).addTo(g);
    }
   };
   addLines('rail',false);
@@ -152,6 +154,8 @@ if(typeof window!=='undefined'){
 
  function drawMetro(m,g,cityId){
   if(!g||!cityId)return;
+  const dark=Boolean(window.TripTheme?.isDark?.());
+  const theme=dark?'dark':'light';
   const z=m.getZoom();
   if(z<11){
    if(g._mLines){g._mLines.clearLayers();g._mLinesOn=false}
@@ -162,10 +166,11 @@ if(typeof window!=='undefined'){
   if(!data)return;
   const pane=ensureRailPane(m);
   if(!g._mLines){g._mLines=L.layerGroup().addTo(g);g._mSt=L.layerGroup().addTo(g)}
-  if(!g._mLinesOn){
-   g._mLinesOn=true;
+  if(!g._mLinesOn||g._mLinesTheme!==theme){
+   g._mLines.clearLayers();
+   g._mLinesOn=true;g._mLinesTheme=theme;
    for(const l of data.lines){
-    L.polyline(l.paths,{pane,color:'#fff',weight:5,opacity:.9,interactive:false}).addTo(g._mLines);
+    L.polyline(l.paths,{pane,color:dark?'#0b0c0d':'#fff',weight:5,opacity:.9,interactive:false}).addTo(g._mLines);
     L.polyline(l.paths,{pane,color:l.colour,weight:3,opacity:.92,interactive:false}).addTo(g._mLines);
    }
   }
@@ -174,7 +179,7 @@ if(typeof window!=='undefined'){
   const B=m.getBounds().pad(.1),put=[];
   for(const st of data.stations){
    if(!B.contains([st.lat,st.lng]))continue;
-   L.circleMarker([st.lat,st.lng],{pane,radius:3.5,color:'#5d625f',weight:1.5,fillColor:'#fff',fillOpacity:1,interactive:false}).addTo(g._mSt);
+   L.circleMarker([st.lat,st.lng],{pane,radius:3.5,color:dark?'#9aa19d':'#5d625f',weight:1.5,fillColor:dark?'#141618':'#fff',fillOpacity:1,interactive:false}).addTo(g._mSt);
    if(z>=15&&st.name){
     const q=m.latLngToContainerPoint([st.lat,st.lng]);
     const nw=Math.min(120,st.name.length*9+10);

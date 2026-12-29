@@ -1,5 +1,6 @@
 // 전체 여행: 도시 고르기, 순서, 박 수, 도시 사이 이동. 도시 안 일정은 도시 화면에서 짜고 여기에는 금액만 올라온다.
-$('#top').innerHTML='<a class="city" href="index.html">전체 여행</a><span class="sub num hd2"></span><button type="button" id="sync-btn" class="btn sync-btn">기기 연결</button><button type="button" class="btn main pk-open" data-open-picker>도시 고르기</button>';
+$('#top').innerHTML='<a class="city" href="index.html">전체 여행</a><span class="sub num hd2"></span><button type="button" id="sync-btn" class="btn sync-btn">기기 연결</button><button type="button" class="btn main pk-open" data-open-picker>도시 고르기</button><button type="button" class="theme-btn" aria-label="다크 모드로 전환" aria-pressed="false"></button>';
+window.TripTheme?.mountToggle?.($('#top .theme-btn'));
 $('#trip').hidden=false;document.body.classList.add('tr');
 
 const nm=c=>c==='family'?T.family.name:c==='home'?'한국':(T.cities[c]?.name||c);
@@ -23,6 +24,7 @@ const gRoute=L.layerGroup().addTo(m);
 const gCand=L.layerGroup().addTo(m);
 const gStops=L.layerGroup().addTo(m);
 const gHover=L.layerGroup().addTo(m);
+window.TripTheme?.subscribe?.(()=>drawMapLayers());
 new ResizeObserver(()=>m.invalidateSize({animate:false})).observe($('.mp'));
 function applyTripFold(){const fr=getFold('tripR');$('#trip').classList.toggle('fold-r',fr);const br=$('#trip [data-fold="r"]');if(br){br.textContent=fr?'‹':'›';br.setAttribute('aria-label',fr?'여행 일정 펼치기':'여행 일정 접기');br.setAttribute('aria-expanded',String(!fr))}m.invalidateSize()}
 function setTripFold(v){setFold('tripR',v);applyTripFold()}
@@ -311,8 +313,9 @@ function drawMapLayers(){
  gRoute.clearLayers();
  const pts=t.stops.map(r=>[pt(r.s.c).lat,pt(r.s.c).lng]);
  if(pts.length>1){
-  L.polyline(pts,{color:'#fff',weight:7,opacity:.85,interactive:false}).addTo(gRoute);
-  L.polyline(pts,{color:'#0b6e4f',weight:4,dashArray:'2 9',interactive:false}).addTo(gRoute);
+  const dark=Boolean(window.TripTheme?.isDark?.());
+  L.polyline(pts,{color:dark?'#0b0c0d':'#fff',weight:7,opacity:.85,interactive:false}).addTo(gRoute);
+  L.polyline(pts,{color:dark?'#34d399':'#0b6e4f',weight:4,dashArray:'2 9',interactive:false}).addTo(gRoute);
  }
  const put=[];
  const sz=m.getSize(),mapSize={w:sz.x,h:sz.y};

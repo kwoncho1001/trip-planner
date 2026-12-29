@@ -733,7 +733,55 @@ function createOverlayHistory(stateKey,onBack){
 }
 let tt;var toast=(t,opts={})=>{const e=$('#toast');if(!e)return;clearTimeout(tt);e.innerHTML='';const sp=document.createElement('span');sp.textContent=t;e.appendChild(sp);if(opts.actionLabel&&opts.onAction){const b=document.createElement('button');b.type='button';b.className='t-act';b.textContent=opts.actionLabel;b.onclick=()=>{clearTimeout(tt);e.classList.remove('on');opts.onAction()};e.appendChild(b)}e.classList.add('on');tt=setTimeout(()=>e.classList.remove('on'),opts.ms||2200)};
 
-/* 지도 바탕: OpenFreeMap liberty 벡터(한국어 이름표) + Esri 위성 + Esri 거리 폴백 */
+/* 테마 초기화·토글·시스템 추적 */
+const THEME_KEY='trip-drafts-theme';
+const THEME_SUN_SVG='<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v2M10 15.5v2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M2.5 10h2M15.5 10h2M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>';
+const THEME_MOON_SVG='<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4z"/></svg>';
+const _themeSubs=new Set();
+const _mapRegistry=new Set();
+const _themeMq=typeof window.matchMedia==='function'?window.matchMedia('(prefers-color-scheme: dark)'):null;
+const _readSavedTheme=()=>{try{const v=localStorage.getItem(THEME_KEY);return v==='dark'||v==='light'?v:null}catch{return null}};
+const _resolveTheme=()=>_readSavedTheme()||(_themeMq?.matches?'dark':'light');
+function _applyTheme(mode,notify=true){
+ const dark=mode==='dark';
+ document.documentElement.dataset.theme=dark?'dark':'light';
+ const meta=document.querySelector('meta[name="theme-color"]');
+ if(meta)meta.content=dark?'#0b0c0d':'#ffffff';
+ for(const b of document.querySelectorAll('.theme-btn')){
+  b.setAttribute('aria-pressed',String(dark));
+  b.setAttribute('aria-label',dark?'라이트 모드로 전환':'다크 모드로 전환');
+  b.title=dark?'라이트 모드로 전환':'다크 모드로 전환';
+  b.innerHTML=dark?THEME_SUN_SVG:THEME_MOON_SVG;
+ }
+ if(notify){
+  for(const m of _mapRegistry)m._refreshTheme?.();
+  for(const fn of _themeSubs){try{fn(dark?'dark':'light')}catch{}}
+ }
+}
+_applyTheme(_resolveTheme(),false);
+if(_themeMq){
+ const onSys=()=>{if(!_readSavedTheme())_applyTheme(_themeMq.matches?'dark':'light',true)};
+ if(typeof _themeMq.addEventListener==='function')_themeMq.addEventListener('change',onSys);
+ else if(typeof _themeMq.addListener==='function')_themeMq.addListener(onSys);
+}
+window.TripTheme={
+ get:()=>document.documentElement.dataset.theme==='dark'?'dark':'light',
+ isDark:()=>document.documentElement.dataset.theme==='dark',
+ set(mode){
+  const m=mode==='dark'?'dark':'light';
+  try{localStorage.setItem(THEME_KEY,m)}catch{}
+  _applyTheme(m,true);
+ },
+ toggle(){this.set(this.isDark()?'light':'dark')},
+ subscribe(fn){if(typeof fn==='function')_themeSubs.add(fn);return()=>_themeSubs.delete(fn)},
+ mountToggle(btn){
+  if(!btn)return;
+  _applyTheme(this.get(),false);
+  btn.addEventListener('click',()=>this.toggle());
+ }
+};
+
+/* 지도 바탕: OpenFreeMap liberty/dark 벡터(한국어 이름표) + Esri 위성 + Esri/CartoDB 래스터 폴백 */
 const MAP_MODE_KEY='trip-drafts-map-mode';
 const getMapMode=()=>{try{return localStorage.getItem(MAP_MODE_KEY)==='sat'?'sat':'map'}catch{return 'map'}};
 const setMapMode=v=>{try{localStorage.setItem(MAP_MODE_KEY,v)}catch{}};
@@ -746,25 +794,133 @@ function hasWebGL(){
  try{const c=document.createElement('canvas');_hasWebGL=Boolean(window.WebGLRenderingContext&&(c.getContext('webgl2')||c.getContext('webgl')))}catch{_hasWebGL=false}
  return _hasWebGL;
 }
-const _libertyStylePromises={};
-function loadLibertyStyle(overview=false){
- const key=overview?'overview':'full';
- if(!_libertyStylePromises[key]){
-  if(!_libertyStylePromises.raw){
-   _libertyStylePromises.raw=fetch('https://tiles.openfreemap.org/styles/liberty')
-    .then(r=>{if(!r.ok)throw new Error('style');return r.json()});
+function applyDarkMapPaint(copy,isMajorRail){
+ if(isMajorRail)return;
+ const type=copy.type;
+ const id=String(copy.id||'').toLowerCase();
+ const sl=String(copy['source-layer']||'').toLowerCase();
+ const hint=`${id} ${JSON.stringify(copy.filter||'')}`.toLowerCase();
+ const p={...(copy.paint||{})};
+ const ensureOpacity=(k,minVal=0.85,nextVal=1)=>{
+  if(typeof p[k]==='number'&&p[k]<minVal)p[k]=nextVal;
+ };
+ if(type==='background'){
+  p['background-color']='#1a1d20';
+  copy.paint=p;
+  return;
+ }
+ if(sl==='water'||sl==='waterway'){
+  if(type==='fill'){
+   p['fill-color']='#17384a';
+   ensureOpacity('fill-opacity',0.9,1);
+  }else if(type==='line'){
+   p['line-color']='#17384a';
+   ensureOpacity('line-opacity',0.85,1);
   }
-  _libertyStylePromises[key]=_libertyStylePromises.raw.then(st=>{
+  copy.paint=p;
+  return;
+ }
+ if(sl==='park'||sl==='landcover'||sl==='landuse'){
+  if(type==='fill'){
+   const isGreen=sl==='park'||sl==='landcover'||/wood|forest|grass|park|green|scrub|meadow|cemetery|garden|wetland/.test(hint);
+   p['fill-color']=isGreen?'#1c2b23':(/ice|glacier|snow/.test(hint)?'#23292e':'#1e2226');
+   ensureOpacity('fill-opacity',0.6,0.8);
+  }else if(type==='line'){
+   p['line-color']='#26382e';
+   ensureOpacity('line-opacity',0.6,0.8);
+  }
+  copy.paint=p;
+  return;
+ }
+ if(sl==='building'){
+  if(type==='fill'){
+   p['fill-color']='#22262a';
+   if('fill-outline-color'in p)p['fill-outline-color']='#16191c';
+   ensureOpacity('fill-opacity',0.7,0.85);
+  }else if(type==='fill-extrusion'){
+   p['fill-extrusion-color']='#22262a';
+   ensureOpacity('fill-extrusion-opacity',0.6,0.75);
+  }
+  copy.paint=p;
+  return;
+ }
+ if(sl==='transportation'||sl==='aeroway'){
+  if(type==='line'){
+   if(/casing|outline/.test(id)){
+    p['line-color']='#111417';
+   }else if(/ferry/.test(hint)){
+    p['line-color']='#356078';
+   }else if(/rail|transit/.test(hint)){
+    p['line-color']='#49515a';
+   }else if(sl==='aeroway'){
+    p['line-color']='#454c54';
+   }else if(/motorway|trunk|primary/.test(hint)){
+    p['line-color']='#626b75';
+   }else if(/secondary|tertiary/.test(hint)){
+    p['line-color']='#454c54';
+   }else{
+    p['line-color']='#343a40';
+   }
+   ensureOpacity('line-opacity',0.85,1);
+  }else if(type==='fill'){
+   p['fill-color']=sl==='aeroway'?'#252a30':'#343a40';
+   ensureOpacity('fill-opacity',0.7,0.9);
+  }
+  copy.paint=p;
+  return;
+ }
+ if(sl==='boundary'){
+  if(type==='line'){
+   const isCountry=/country|admin_2|"2"|,2\]/.test(hint)&&!/state|province|subnational|admin_4/.test(hint);
+   p['line-color']=isCountry?'#7a838c':'#555d66';
+   if(isCountry)p['line-opacity']=0.9;
+   else ensureOpacity('line-opacity',0.6,0.75);
+  }
+  copy.paint=p;
+  return;
+ }
+ if(type==='symbol'&&(copy.layout?.['text-field']||'text-color'in p)){
+  if(sl==='water_name'||sl==='waterway'||/water|ocean|sea|river|lake/.test(id)){
+   p['text-color']='#7fb3cc';
+  }else if(sl==='transportation_name'||/road|street|highway|motorway|path|transportation/.test(id)){
+   p['text-color']='#98a1aa';
+  }else if(sl==='place'){
+   p['text-color']=/country|continent|state|province|capital|city|town/.test(hint)?'#e6eaee':'#b4bcc4';
+  }else{
+   p['text-color']='#b4bcc4';
+  }
+  p['text-halo-color']='#121518';
+  if(!(typeof p['text-halo-width']==='number'&&p['text-halo-width']>=1.2)){
+   p['text-halo-width']=1.4;
+  }
+  ensureOpacity('text-opacity',0.85,1);
+  copy.paint=p;
+ }
+}
+const _mapStylePromises={};
+function loadMapStyle({overview=false,dark=false}={}){
+ const theme=dark?'dark':'light';
+ const key=`${theme}:${overview?'overview':'full'}`;
+ if(!_mapStylePromises[key]){
+  const rawKey=`raw:${theme}`;
+  if(!_mapStylePromises[rawKey]){
+   const url=dark?'https://tiles.openfreemap.org/styles/dark':'https://tiles.openfreemap.org/styles/liberty';
+   _mapStylePromises[rawKey]=fetch(url).then(r=>{if(!r.ok)throw new Error('style');return r.json()});
+  }
+  _mapStylePromises[key]=_mapStylePromises[rawKey].then(st=>{
    const layers=(st.layers||[]).map(l=>{
     const copy={...l};
-    if(/_major_rail(_hatching)?$/.test(copy.id)){
+    const isMajorRail=/_major_rail(_hatching)?$/.test(copy.id);
+    if(isMajorRail){
      const hatch=copy.id.endsWith('hatching');
      copy.minzoom=11;
-     copy.paint=hatch?{'line-color':'#fff','line-dasharray':[3,4],'line-width':['interpolate',['linear'],['zoom'],11,1.2,16,2.4]}:{'line-color':'#3c413e','line-width':['interpolate',['linear'],['zoom'],11,2.8,16,5]};
+     copy.paint=dark
+      ?(hatch?{'line-color':'#141618','line-dasharray':[3,4],'line-width':['interpolate',['linear'],['zoom'],11,1.2,16,2.4]}:{'line-color':'#9ca3af','line-width':['interpolate',['linear'],['zoom'],11,2.8,16,5]})
+      :(hatch?{'line-color':'#fff','line-dasharray':[3,4],'line-width':['interpolate',['linear'],['zoom'],11,1.2,16,2.4]}:{'line-color':'#3c413e','line-width':['interpolate',['linear'],['zoom'],11,2.8,16,5]});
     }
     if(!overview&&copy['source-layer']==='place'&&/city|town|capital/.test(copy.id))copy.minzoom=11; // 멀리서는 근처 도시 이름을 직접 쓴다
     if(copy.type==='background'){
-     copy.paint={...(copy.paint||{}),'background-color':'#edeae2'};
+     copy.paint={...(copy.paint||{}),'background-color':dark?'#1a1d20':'#edeae2'};
     }
     if(copy.type==='symbol'){
      if(overview){
@@ -783,16 +939,22 @@ function loadLibertyStyle(overview=false){
       }
      }
     }
+    if(dark)applyDarkMapPaint(copy,isMajorRail);
     return copy;
    });
    return {...st,layers};
   });
  }
- return _libertyStylePromises[key];
+ return _mapStylePromises[key];
 }
+function loadLibertyStyle(overview=false){return loadMapStyle({overview,dark:window.TripTheme?.isDark?.()})}
 function esriStreet(m){
  return L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri, OpenStreetMap'}).addTo(m);
 }
+function cartoDark(m){
+ return L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'© OpenStreetMap, © CARTO'}).addTo(m);
+}
+function rasterBase(m,dark){return dark?cartoDark(m):esriStreet(m)}
 function esriSat(m){
  const g=L.layerGroup().addTo(m);
  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri, Maxar, Earthstar'}).addTo(g);
@@ -908,6 +1070,7 @@ var createMap=(el,opts={})=>{
  container.addEventListener('touchstart',onTouchStart,{passive:true});
  m.on('dragstart',()=>stopZoom(true));
  m.on('unload',()=>{
+  _mapRegistry.delete(m);
   stopZoom(false);
   if(enableWheel)container.removeEventListener('wheel',onWheel);
   container.removeEventListener('touchstart',onTouchStart);
@@ -919,29 +1082,37 @@ var createMap=(el,opts={})=>{
    m[fn]=function(...args){stopZoom(true);return orig.apply(this,args)};
   }
  }
+ _mapRegistry.add(m);
  return m;
 };
 var tiles=(m,opts={})=>{
- if(opts.raster)return esriStreet(m);
- let curLayer=null,curMode=null,seq=0;
+ let curLayer=null,curMode=null,curDark=null,seq=0;
  const clear=()=>{if(curLayer){try{m.removeLayer(curLayer)}catch{}curLayer=null}};
  const apply=mode=>{
-  if(curMode===mode&&curLayer)return;
-  curMode=mode;m._railInBase=false;const my=++seq;clear();
+  const dark=Boolean(window.TripTheme?.isDark?.());
+  if(opts.raster){
+   if(curDark===dark&&curLayer)return;
+   curMode='map';curDark=dark;clear();
+   curLayer=rasterBase(m,dark);
+   return;
+  }
+  if(curMode===mode&&(mode==='sat'||curDark===dark)&&curLayer)return;
+  curMode=mode;curDark=dark;m._railInBase=false;const my=++seq;clear();
   if(mode==='sat'){curLayer=esriSat(m);m.fire('railbase');return}
   if(hasWebGL()&&typeof L.maplibreGL==='function'){
-   loadLibertyStyle(Boolean(opts.overview)).then(style=>{
+   loadMapStyle({overview:Boolean(opts.overview),dark}).then(style=>{
     if(my!==seq||!m._container)return;
     try{
      curLayer=L.maplibreGL({style,attribution:'© OpenFreeMap, OpenStreetMap'}).addTo(m);m._railInBase=true;m.fire('railbase');
-    }catch{curLayer=esriStreet(m)}
-   }).catch(()=>{if(my===seq&&m._container)curLayer=esriStreet(m)});
+    }catch{curLayer=rasterBase(m,dark)}
+   }).catch(()=>{if(my===seq&&m._container)curLayer=rasterBase(m,dark)});
   }else{
-   curLayer=esriStreet(m);
+   curLayer=rasterBase(m,dark);
   }
  };
  apply(getMapMode());
  m._setBasemap=apply;
+ m._refreshTheme=()=>apply(curMode||getMapMode());
  return {setMode:apply};
 };
 // 지도가 움직이면 핀을 모두 다시 그린다. 창을 핀에 붙이면 함께 지워지므로 지도에 바로 띄운다
