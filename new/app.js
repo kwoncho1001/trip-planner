@@ -61,15 +61,13 @@ function observeBack(backEl,actsEl,rootEl){
  backObs.observe(actsEl);
 }
 const syncBtns=()=>{for(const b of $$('[data-day]')){if(b.hasAttribute('data-x'))continue;const h=b.classList.contains('add')?addBtn(b.dataset.day):dayBtn(b.dataset.day,b.classList.contains('sm-btn')),t=document.createElement('template');t.innerHTML=h;const n=t.content.firstChild;if(b.outerHTML!==n.outerHTML){const f=document.activeElement===b;b.replaceWith(n);if(f)n.focus({preventScroll:true})}}for(const b of $$('button[data-base]')){const h=b.classList.contains('add')?bedAddBtn(b.dataset.base):baseBtn(b.dataset.base,b.classList.contains('sm-btn')),t=document.createElement('template');t.innerHTML=h;const n=t.content.firstChild;if(b.outerHTML!==n.outerHTML){const f=document.activeElement===b;b.replaceWith(n);if(f)n.focus({preventScroll:true})}}};
-const storyOf=id=>D.stories.findIndex(s=>s.scenes.some(x=>(x.course||[]).includes(id)||[...(x.steps||[]),...(x.cols||[])].some(c=>c.img?.includes(`${CITY}-${id}/`)||(c.show||[]).some(l=>D.layers[l].pin===id))));
-/* 장소 상세: 두 화면이 같이 쓴다 */
 const go2=(p,q)=>`https://www.google.com/maps/dir/?api=1${q?`&origin=${q.lat},${q.lng}`:''}&destination=${p.lat},${p.lng}&travelmode=two-wheeler`;
 const viewCtx=p=>({cityName:NAME,cur:CUR,unit:UNIT,rents:LIST.rent,shortName:p&&kindOf(p)==='rent'?RENT_NAMES[p.id]:undefined});
 const priceOf=p=>TripLogic.priceText(p,viewCtx(p));
 const inWon=p=>p.v&&kindOf(p)!=='bed'?`<small>${won(p.v)}</small>`:'';
 const rating=p=>[p.rating&&`구글 ${p.rating}`].filter(Boolean);
-function detail(p,inMap){
- const v=TripLogic.placeView(p,viewCtx(p)),K=v.kind,st=storyOf(p.id),plan=TripLogic.canPlanKind(K),web=p.web&&K!=='bed'?`<a class="btn" target="_blank" rel="noopener" href="${esc(p.web)}">홈페이지</a>`:'';
+const detail=function(p,inMap){
+ const v=TripLogic.placeView(p,viewCtx(p)),K=v.kind,plan=TripLogic.canPlanKind(K),web=p.web&&K!=='bed'?`<a class="btn" target="_blank" rel="noopener" href="${esc(p.web)}">홈페이지</a>`:'';
  const gmapBtn=p.gmap?`<a class="btn" target="_blank" rel="noopener" href="${esc(p.gmap)}">구글 지도</a>`:'';
  const kvHtml=v.rows.map(r=>{
   let body='';
@@ -88,11 +86,11 @@ function detail(p,inMap){
  const showStrip=p.photos.length||(K==='see'&&!p.custom);
  return `${showStrip?`<div class="strip" ${p.photos.length?'':'style="--sh:72px"'}>${p.photos.length?p.photos.map((_,i)=>pic(p,i)).join(''):pic(p)}</div>`:''}<div class="pd"><p class="sub sm">${esc(v.sub)}</p><h1>${esc(v.title)}</h1>${v.local?`<p class="local sub sm"><span>${esc(v.local)}</span><button type="button" class="cp" data-copy="${esc(v.local)}">복사</button></p>`:''}
  <p class="pr num">${v.price?`<b>${esc(v.price)} ${v.priceWon?`<small>${esc(v.priceWon)}</small>`:''}</b>`:''}${coreMeta.map(r=>`<span>${esc(r)}</span>`).join('')}</p>${v.award?`<p class="aw">${esc(v.award)}</p>`:''}
- <div class="acts">${K==='bed'?baseBtn(p.id):plan?dayBtn(p.id):''}${p.custom?`<button type="button" class="btn" data-stay-edit="${p.id}">고치기</button><button type="button" class="btn" data-stay-del="${p.id}">지우기</button>`:''}${inMap?`<a class="btn" target="_blank" rel="noopener" href="${go2(p)}">길 찾기</a>`:`<a class="btn" href="#map/${p.id}">지도에서 보기</a>`}${gmapBtn}${K==='eat'?'':web}${K==='eat'?'':(p.phone?`<a class="btn" href="tel:${esc(p.phone.replace(/[^+\d]/g,''))}">전화</a>`:'')}${K!=='eat'&&st>=0?`<a class="btn" href="#info/s/${st}">이야기 읽기</a>`:''}</div>
+ <div class="acts">${K==='bed'?baseBtn(p.id):plan?dayBtn(p.id):''}${p.custom?`<button type="button" class="btn" data-stay-edit="${p.id}">고치기</button><button type="button" class="btn" data-stay-del="${p.id}">지우기</button>`:''}${inMap?`<a class="btn" target="_blank" rel="noopener" href="${go2(p)}">길 찾기</a>`:`<a class="btn" href="#map/${p.id}">지도에서 보기</a>`}${gmapBtn}${K==='eat'?'':web}${K==='eat'?'':(p.phone?`<a class="btn" href="tel:${esc(p.phone.replace(/[^+\d]/g,''))}">전화</a>`:'')}</div>
  ${v.why?`<p class="why">${esc(v.why)}</p>`:''}${coreHtml}${taleHtml}${backHtml}${v.look.length?`<h2 class="h3">볼 것</h2><ul class="look">${v.look.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${v.text?`<p class="t2">${esc(v.text)}</p>`:''}
- ${v.menu.length?`<h2 class="h3">메뉴와 값</h2><table class="mn num">${v.menu.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.local)}</td><td class="sub">${esc(m.won)}</td></tr>`).join('')}</table>`:''}${linkedFoods.length?`<p class="fd-rel sm">이 음식 알아보기: ${linkedFoods.map(f=>`<a href="#info/f/${esc(f.id)}">${esc(f.name)}</a>`).join(', ')}</p>`:''}
+ ${v.menu.length?`<h2 class="h3">메뉴와 값</h2><table class="mn num">${v.menu.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.local)}</td><td class="sub">${esc(m.won)}</td></tr>`).join('')}</table>`:''}${linkedFoods.length?`<p class="fd-rel sm">이 음식 알아보기: ${linkedFoods.map(f=>`<a href="#info/food/${esc(f.id)}">${esc(f.name)}</a>`).join(', ')}</p>`:''}
  ${kvHtml?`<div class="kv">${kvHtml}</div>`:''}
- ${v.reviews.length?`<h2 class="h3">다녀온 사람들</h2><div class="rv">${v.reviews.map(r=>`<p>${esc(r.say)} <span class="sub sm num">${r.stars?'★'+r.stars+' ':''}${r.when}</span></p>`).join('')}</div>`:''}${p.src?.length?`<p class="sm sub sr">값과 설명의 출처: ${p.src.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace('www.',''))}</a>`).join(', ')}</p>`:''}</div>`}
+ ${v.reviews.length?`<h2 class="h3">다녀온 사람들</h2><div class="rv">${v.reviews.map(r=>`<p>${esc(r.say)} <span class="sub sm num">${r.stars?'★'+r.stars+' ':''}${r.when}</span></p>`).join('')}</div>`:''}${p.src?.length?`<p class="sm sub sr">값과 설명의 출처: ${p.src.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace('www.',''))}</a>`).join(', ')}</p>`:''}</div>`};
 /* 지도 공통 */
 let figMaps=[];
 const photoPin=(p,s)=>L.divIcon({className:'',iconSize:[s,s],html:`<div class="mk ${kindOf(p)}">${p.photos.length?`<span>${pic(p)}</span>`:''}</div>`});
@@ -100,10 +98,11 @@ const photoPin=(p,s)=>L.divIcon({className:'',iconSize:[s,s],html:`<div class="m
 const tip=p=>{const title=placeTitle(p);const why=p.why||p.dish||'';const meta=[priceOf(p),rating(p)[0],p.hours&&p.hours.split(' / ')[0]].filter(Boolean).join(' · ');return `${p.photos[0]?`<img src="${p.photos[0]}" alt="">`:''}<div class="tip-b"><b>${esc(title)}</b>${localSub(p,title)}<span class="tip-k sub">${esc(p.kind||'')}</span>${why?`<p class="tip-w">${esc(why)}</p>`:''}${meta?`<span class="tip-m num">${esc(meta)}</span>`:''}</div>`};
 /* 오버레이 뒤로가기: 공통 createOverlayHistory 사용 */
 let mapLarge=false,dayMenuOpen=false,dayMenuTrigger=null,clusterOpen=false;
-const hasAnyOverlay=()=>dayMenuOpen||clusterOpen||Boolean($('#stay-modal')&&!$('#stay-modal').hidden)||(phone()&&mapLarge);
+const hasAnyOverlay=()=>dayMenuOpen||clusterOpen||Boolean($('#img-modal')&&!$('#img-modal').hidden)||Boolean($('#stay-modal')&&!$('#stay-modal').hidden)||(phone()&&mapLarge);
 const cityOverlay=createOverlayHistory('cityOverlay',()=>{
  if(dayMenuOpen){closeDayMenu(true);return}
  if(clusterOpen){closeTapCard(true);return}
+ const im=$('#img-modal');if(im&&!im.hidden){closeImgModal(true);return}
  const sm=$('#stay-modal');if(sm&&!sm.hidden){closeStayModal(true,true);return}
  if(phone()&&mapLarge){setMapLarge(false,true)}
 });
@@ -185,65 +184,151 @@ function pins(m,g,items,o){g.clearLayers();const put=[],r={},z=m.getZoom(),B=m.g
  for(const p of ordered){renderSingle(p,m.latLngToContainerPoint([p.lat,p.lng]))}
  return r}
 function areaMap(el,l){el.innerHTML='<div class="map"></div>';const m=createMap(el.firstChild,{zoomControl:false,dragging:!phone()});m.attributionControl.setPrefix('');L.control.zoom({position:'topright',zoomInTitle:'확대',zoomOutTitle:'축소'}).addTo(m);const g=L.layerGroup().addTo(m);m.fitBounds(L.latLngBounds(l.map(p=>[p.lat,p.lng])).pad(.12),{maxZoom:16});tiles(m);let dead=false;const dr=()=>{if(dead||!m._container)return;pins(m,g,l,{pick:i=>location.hash='#info/l/'+kindOf(by[i])+'/'+i})};dr();m.on('moveend',dr);figMaps.push(()=>{dead=true;m.off('moveend',dr);try{m.stop()}catch{}try{m.remove()}catch{}})}
-/* 알아보기 */
+/* 알아보기: A. 국가 이해하기 · B. 도시 이해하기 · C. 음식 · D. 준비 */
 const HAS_FOODS=Array.isArray(D.foods)&&D.foods.length>0;
 const ORDER=['도착과 출발','오토바이로 다녀도 되나','오토바이를 두고 갈 때','돈','음식','시기','안전·법·예절','앱','근교','근처 도시'].filter(k=>D.info[k]&&!(k==='음식'&&HAS_FOODS));
 const TITLE={'오토바이로 다녀도 되나':'오토바이','오토바이를 두고 갈 때':'대중교통'};
-function foodCardsHtml(openId=''){
- if(!HAS_FOODS)return '';
- const renderCard=f=>{
-  const isOpen=Boolean(openId&&f.id===openId);
-  const img=f.photos?.[0]?`<div class="fd-im"><img loading="lazy" src="${f.photos[0]}" alt="${esc(f.name)}" onerror="this.parentElement.remove()"></div>`:'';
-  const loc=f.local?`<span class="loc sub sm">${esc(f.local)}</span>`:'';
-  const pr=f.price?`<span class="fd-pr num">${esc(f.price)}${f.krw?` <small class="sub">${esc(won(f.krw))}</small>`:''}</span>`:'';
-  const storyPs=String(f.story||'').split(/\n+/).filter(Boolean).map(p=>`<p>${esc(p)}</p>`).join('');
-  const how=f.how?`<p class="fd-how"><b>먹는 법</b> ${esc(f.how)}</p>`:'';
-  const eats=(f.eats||[]).map(id=>by[id]).filter(Boolean).slice(0,4);
-  const eatsHtml=eats.length?`<div class="fd-eats"><span class="sm sub">파는 곳</span><ul>${eats.map(p=>`<li><a href="#info/l/eat/${p.id}">${esc(p.name)}${priceOf(p)?` <span class="sub num">· ${esc(priceOf(p))}</span>`:''}</a></li>`).join('')}</ul></div>`:'';
+let pendingMapKind=null;
+
+function findLearnSection(doc,targetId){
+ if(!doc?.chapters||!targetId)return null;
+ for(const ch of doc.chapters){
+  if(ch.id===targetId&&ch.sections?.[0])return {ch,sec:ch.sections[0]};
+  const sec=(ch.sections||[]).find(s=>s.id===targetId);
+  if(sec)return {ch,sec};
+ }
+ return null;
+}
+
+function learnInlineHtml(text){
+ let s=esc(text||'');
+ s=s.replace(/\[\[(country|city):([^\]]+)\]\]/g,(_,scope,tid)=>{
+  const doc=scope==='country'?D.learnCountry:D.learnCity;
+  const hit=findLearnSection(doc,tid);
+  if(hit){
+   const prefix=scope==='country'?(D.countryName||'국가'):NAME;
+   const shortT=hit.sec.title.split(':')[0].trim();
+   return `<a class="xref" href="#info/${scope}/${esc(hit.ch.id)}/${esc(hit.sec.id)}">${esc(prefix)} ${esc(hit.sec.id)} · ${esc(shortT)}</a>`;
+  }
+  const fallbackName=scope==='country'?(D.countryName||'국가 이해하기'):`${NAME} 이해하기`;
+  return `<a class="xref" href="#info/${scope}">${esc(fallbackName)} (${esc(tid)})</a>`;
+ });
+ s=s.replace(/\[\[(?:place:)?([^\]]+)\]\]/g,(_,pid)=>{
+  const p=by[pid];
+  return p?`<a class="ln" href="#map/${esc(p.id)}">${esc(p.name.split('(')[0])}</a>`:esc(pid);
+ });
+ s=s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+ return s.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+}
+
+function rail(cur,activeChId='',activeSecId=''){
+ const a=(h,t,n='',c='')=>`<a href="#info${h}" class="${c} ${cur===h?'on':''}"><span>${t}</span>${n!==''?`<i class="num">${n}</i>`:''}</a>`;
+ const cChs=D.learnCountry?.chapters||[];
+ const tChs=D.learnCity?.chapters||[];
+ const chList=(scope,chs)=>chs.length?`<div class="rail-chs">${chs.map(ch=>{
+  const chOn=activeChId===ch.id;
+  const secsHtml=chOn&&ch.sections?.length?`<div class="rail-secs">${ch.sections.map(s=>`<a href="#info/${scope}/${esc(ch.id)}/${esc(s.id)}" class="rail-sec ${activeSecId===s.id?'on':''}"><span>${esc(s.id)} ${esc(s.title)}</span></a>`).join('')}</div>`:'';
+  return `<a href="#info/${scope}/${esc(ch.id)}" class="rail-ch ${chOn?'on':''}"><span>${esc(ch.id)}. ${esc(ch.shortTitle||ch.title)}</span></a>${secsHtml}`;
+ }).join('')}</div>`:'';
+ return `<nav class="rail" aria-label="알아보기 목차">`+
+  a('/country','국가 이해하기',cChs.length?`${cChs.length}장`:'')+
+  (cur==='/country'?chList('country',cChs):'')+
+  a('/city','도시 이해하기',tChs.length?`${tChs.length}장`:'')+
+  (cur==='/city'?chList('city',tChs):'')+
+  a('/food','음식',HAS_FOODS?D.foods.length:'')+
+  a('/p','준비')+
+  `</nav>`;
+}
+
+function renderChapterLinkChip(ref){
+ const doc=ref.scope==='country'?D.learnCountry:D.learnCity;
+ const hit=findLearnSection(doc,ref.id);
+ if(!hit)return '';
+ const label=`${ref.scope==='country'?(D.countryName||'국가'):NAME} ${hit.sec.id}. ${hit.sec.title}`;
+ return `<a class="xref" href="#info/${esc(ref.scope)}/${esc(hit.ch.id)}/${esc(hit.sec.id)}">${esc(label)}</a>`;
+}
+
+function renderFoodTab(focusId=''){
+ const title=`${NAME} 음식`;
+ if(!HAS_FOODS){
+  return `<div class="wrap ed-wrap"><header class="ed-plain-hd"><h1>${esc(title)}</h1><p class="sub">아직 정리된 음식 자료가 없습니다.</p></header></div>`;
+ }
+ const renderItem=f=>{
+  const isHot=Boolean(focusId&&f.id===focusId);
+  const imgSrc=f.photos?.[0]||'';
+  const imgHtml=imgSrc?`<button type="button" class="fd-art-im" data-zoom-img="${esc(imgSrc)}" data-zoom-cap="${esc(f.name)}" aria-label="${esc(f.name)} 사진 크게 보기"><img loading="lazy" src="${esc(imgSrc)}" alt="${esc(f.name)}" onerror="this.closest('.fd-art-im')?.remove()"></button>`:'';
+  const loc=f.local?`<span class="loc sub">${esc(f.local)}</span>`:'';
+  const pr=f.price?`<p class="fd-pr num">${esc(f.price)}${f.krw?` <small class="sub">${esc(won(f.krw))}</small>`:''}</p>`:'';
+  const storyPs=String(f.story||'').split(/\n+/).filter(Boolean).map(p=>`<p>${learnInlineHtml(p)}</p>`).join('');
+  const how=f.how?`<div class="fd-how"><b>먹는 법</b><p>${learnInlineHtml(f.how)}</p></div>`:'';
+  const chLinks=(f.chapters||[]).map(renderChapterLinkChip).filter(Boolean);
+  const chHtml=chLinks.length?`<div class="fd-chs">${chLinks.join('')}</div>`:'';
+  const eats=(f.eats||[]).map(id=>by[id]).filter(Boolean).slice(0,5);
+  const eatsHtml=eats.length?`<div class="fd-eats"><span class="sm sub">지도에서 파는 곳</span><div class="ed-rel-ls">${eats.map(p=>`<a class="ed-rel-chip" href="#map/${esc(p.id)}"><b>${esc(p.name)}</b>${priceOf(p)?`<span class="sub num">${esc(priceOf(p))}</span>`:''}</a>`).join('')}</div></div>`:'';
   const srcs=(f.src||[]).filter(u=>typeof u==='string'&&u.startsWith('http'));
-  const srcHtml=srcs.length?`<p class="sm sub fd-src">출처: ${srcs.map(u=>{try{return `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace('www.',''))}</a>`}catch{return ''}}).filter(Boolean).join(', ')}</p>`:'';
-  return `<article class="fd-card${isOpen?' open':''}" id="food-${esc(f.id)}">${img}<button type="button" class="fd-btn" data-food="${esc(f.id)}" aria-expanded="${isOpen}"><span class="fd-hd"><span class="fd-nm"><b>${esc(f.name)}</b>${loc}</span><span class="fd-line">${esc(f.line)}</span>${pr}</span><span class="fd-ic" aria-hidden="true">${isOpen?'−':'+'}</span></button><div class="fd-body"${isOpen?'':' hidden'}>${storyPs}${how}${eatsHtml}${srcHtml}</div></article>`;
+  const srcHtml=srcs.length?`<details class="ed-src"><summary>출처 (${srcs.length})</summary><ul>${srcs.map(u=>{try{return `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace('www.',''))}</a></li>`}catch{return ''}}).filter(Boolean).join('')}</ul></details>`:'';
+  return `<article class="fd-art${isHot?' is-hot':''}${imgSrc?'':' no-im'}" id="food-${esc(f.id)}">${imgSrc?`<div class="fd-art-media">${imgHtml}</div>`:''}<div class="fd-art-col"><header class="fd-art-head"><div class="fd-art-nm"><h3>${esc(f.name)}</h3>${loc}</div>${pr}<p class="fd-art-lead">${learnInlineHtml(f.line)}</p></header><div class="fd-art-body">${storyPs}${how}${chHtml}${eatsHtml}${srcHtml}</div></div></article>`;
  };
  const localFoods=D.foods.filter(f=>f.tier===1),dailyFoods=D.foods.filter(f=>f.tier!==1);
+ const toc=D.foods.map(f=>`<button type="button" class="ed-toc-btn" data-jump-food="${esc(f.id)}">${esc(f.name)}</button>`).join('');
  const secs=[];
- if(localFoods.length)secs.push(`<h3 class="fd-sub">이 고장 음식</h3><div class="fd-grid">${localFoods.map(renderCard).join('')}</div>`);
- if(dailyFoods.length)secs.push(`<h3 class="fd-sub">날마다 먹는 음식</h3><div class="fd-grid">${dailyFoods.map(renderCard).join('')}</div>`);
- return `<h2 class="h2">먹을 것</h2>${secs.join('')}`;
+ if(localFoods.length)secs.push(`<section class="fd-sec"><h2 class="h2">이 고장 대표 음식 <span class="num sub">${localFoods.length}</span></h2><div class="fd-list">${localFoods.map(renderItem).join('')}</div></section>`);
+ if(dailyFoods.length)secs.push(`<section class="fd-sec"><h2 class="h2">${D.countryName?`${esc(D.countryName)} 일상 음식`:'날마다 먹는 음식'} <span class="num sub">${dailyFoods.length}</span></h2><div class="fd-list">${dailyFoods.map(renderItem).join('')}</div></section>`);
+ return `<div class="wrap ed-wrap"><header class="ed-plain-hd"><h1>음식</h1><p class="sub">${esc(NAME)}과 ${esc(D.countryName||'현지')}의 밥상과 거리 음식 ${D.foods.length}가지</p><div class="fd-toc">${toc}</div></header>${secs.join('')}</div>`;
 }
-const RAIL_GR=[['see','볼 곳'],['eat','먹을 곳'],['rent','대여점'],['etc','역·기타']];
-function rail(cur){const a=(h,t,n='',c='')=>`<a href="#info${h}" class="${c} ${cur===h?'on':''}"><span>${t}</span>${n!==''?`<i class="num">${n}</i>`:''}</a>`;
- const knowCnt=(D.about?1:0)+(D.country?1:0);
- return `<nav class="rail" aria-label="알아보기 목차">${a('','표지')}${RAIL_GR.filter(([k])=>LIST[k].length>0).map(([k,t])=>a('/l/'+k,t,LIST[k].length)).join('')}${D.areas.length?a('/a/0','동네',D.areas.length):''}${a('/p','준비')}${(D.stories.length||knowCnt)?a('/s','이야기',D.stories.length+knowCnt):''}</nav>`}
-const plainLinks=s=>String(s||'').replace(/\[\[([^\]]+)\]\]/g,(_,id)=>by[id]?.name.split('(')[0]||id);
-const pc=p=>{const K=kindOf(p),noIm=K==='eat'&&!p.photos.length;return `<div class="pc${noIm?' no-im':''}">${noIm?'':`<a class="im" href="#info/l/${K}/${p.id}" aria-label="${esc(p.name)}">${pic(p)}</a>`}<a style="text-decoration:none" href="#info/l/${K}/${p.id}"><b>${esc(p.name)}</b>${localSub(p)}<span class="sub sm num">${esc(fact(p)||p.kind)}</span><p class="w">${esc(p.why||p.dish||'')}</p></a>${planAddBtn(p)}</div>`};
-function storyThumb(s,avoid){
- if(s.cover&&s.cover!==avoid)return s.cover;
- for(const sc of s.scenes||[]){
-  for(const st of sc.steps||[]){if(st.img&&st.img!==avoid)return st.img}
-  for(const cl of sc.cols||[]){if(cl.img&&cl.img!==avoid)return cl.img}
-  for(const id of sc.course||[]){const ph=by[id]?.photos?.[0];if(ph&&ph!==avoid)return ph}
+
+function renderLearnFigure(imgItem,single=true){
+ const cap=imgItem.cap?`<figcaption>${esc(imgItem.cap)}</figcaption>`:'';
+ return `<figure class="ed-fig${single?'':' ed-fig-half'}"><button type="button" class="ed-img-btn" data-zoom-img="${esc(imgItem.src)}" data-zoom-cap="${esc(imgItem.cap||'')}" aria-label="${esc(imgItem.cap||'사진 크게 보기')}"><img loading="lazy" src="${esc(imgItem.src)}" alt="${esc(imgItem.cap||'')}"></button>${cap}</figure>`;
+}
+
+function renderLearnView(scope,learnDoc,legacyDoc,chId=''){
+ if(learnDoc&&learnDoc.chapters?.length){
+  const chs=learnDoc.chapters;
+  const chIdx=Math.max(0,chs.findIndex(c=>c.id===chId));
+  const ch=chs[chIdx];
+  const totalSecs=chs.reduce((s,c)=>s+(c.sections?.length||0),0);
+  const hero=chIdx===0?(learnDoc.cover?`<header class="ed-hero"><img src="${esc(learnDoc.cover)}" alt="${esc(learnDoc.title||'')}"><div class="ed-hero-in"><span class="ed-hero-kicker num">${chs.length}장 · ${totalSecs}절</span><h1>${esc(learnDoc.title)}</h1>${learnDoc.subtitle?`<p>${esc(learnDoc.subtitle)}</p>`:''}</div></header>`:`<div class="wrap ed-wrap ed-hd-only"><header class="ed-plain-hd"><h1>${esc(learnDoc.title)}</h1>${learnDoc.subtitle?`<p class="sub">${esc(learnDoc.subtitle)}</p>`:''}</header></div>`):'';
+  const chBar=`<div class="ed-ch-bar-wrap"><nav class="ed-ch-bar" aria-label="장 고르기">${chs.map((c,i)=>`<a href="#info/${scope}/${esc(c.id)}" class="${i===chIdx?'on':''}"><span class="num">${esc(c.id)}장</span><b>${esc(c.shortTitle||c.title)}</b></a>`).join('')}</nav></div>`;
+  const leadHtml=chIdx===0&&learnDoc.lead?`<div class="ed-lead">${learnDoc.lead.split(/\n+/).map(p=>`<p>${learnInlineHtml(p)}</p>`).join('')}</div>`:'';
+  const chTag=chIdx>0||!hero?'h1':'h2';
+  const crumbHtml=chIdx>0?`<p class="ed-crumb">${esc(learnDoc.title)}</p>`:'';
+  const secsHtml=ch.sections.map(sec=>{
+   const blocksHtml=(sec.blocks||[]).map(b=>{
+    if(b.type==='h')return `<h4>${esc(b.text)}</h4>`;
+    if(b.type==='p')return `<p>${learnInlineHtml(b.text)}</p>`;
+    if(b.type==='img'){
+     const items=b.items||[];
+     if(items.length===2)return `<div class="ed-figs-2">${items.map(it=>renderLearnFigure(it,false)).join('')}</div>`;
+     if(items.length===1)return renderLearnFigure(items[0],true);
+    }
+    return '';
+   }).join('');
+   const detHtml=sec.details?.length?`<aside class="ed-det"><h4>현장에서 눈에 들어올 디테일</h4><ul>${sec.details.map(d=>`<li>${learnInlineHtml(d)}</li>`).join('')}</ul></aside>`:'';
+   const relPlaces=(sec.places||[]).map(pid=>by[pid]).filter(Boolean);
+   const relHtml=relPlaces.length?`<div class="ed-rel"><span class="sm sub">지도에서 관련 장소 보기</span><div class="ed-rel-ls">${relPlaces.map(p=>`<a class="ed-rel-chip" href="#map/${esc(p.id)}">${p.photos?.[0]?`<img src="${esc(p.photos[0])}" alt="">`:''}<b>${esc(p.name.split('(')[0])}</b></a>`).join('')}</div></div>`:'';
+   const srcHtml=sec.sources?.length?`<details class="ed-src"><summary>출처 (${sec.sources.length})</summary><ul>${sec.sources.map(s=>`<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a></li>`).join('')}</ul></details>`:'';
+   return `<section class="ed-sec" id="sec-${esc(sec.id)}"><div class="ed-sec-hd"><span class="ed-sec-no num">${esc(sec.id)}</span><h3>${esc(sec.title)}</h3></div><div class="ed-prose">${blocksHtml}</div>${detHtml}${relHtml}${srcHtml}</section>`;
+  }).join('');
+  const prevCh=chIdx>0?chs[chIdx-1]:null;
+  const nextCh=chIdx<chs.length-1?chs[chIdx+1]:null;
+  const nextBridge=!nextCh?(scope==='country'?`<a class="ed-pg-btn ed-pg-next" href="#info/city"><span>다음 탭</span><b>${esc(NAME)} 이해하기 →</b></a>`:`<a class="ed-pg-btn ed-pg-next" href="#info/food"><span>다음 탭</span><b>음식 보기 →</b></a>`):`<a class="ed-pg-btn ed-pg-next" href="#info/${scope}/${esc(nextCh.id)}"><span>다음 장</span><b>${esc(nextCh.id)}. ${esc(nextCh.shortTitle||nextCh.title)} →</b></a>`;
+  const prevHtml=prevCh?`<a class="ed-pg-btn" href="#info/${scope}/${esc(prevCh.id)}"><span>이전 장</span><b>← ${esc(prevCh.id)}. ${esc(prevCh.shortTitle||prevCh.title)}</b></a>`:'<span></span>';
+  const pager=`<nav class="ed-pager" aria-label="장 이동">${prevHtml}${nextBridge}</nav>`;
+  return `${hero}<div class="wrap ed-wrap">${chBar}${leadHtml}${crumbHtml}<header class="ed-ch-hd"><span class="ed-ch-eyebrow num">제${esc(ch.id)}장</span><${chTag}>${esc(ch.title)}</${chTag}>${ch.line?`<p class="ed-ch-line">${learnInlineHtml(ch.line)}</p>`:''}</header><div class="ed-secs">${secsHtml}</div>${pager}</div>`;
  }
- return '';
+ if(legacyDoc){
+  const title=scope==='country'?`${legacyDoc.name} 이해하기`:`${legacyDoc.name} 이해하기`;
+  const coreHtml=legacyDoc.core?.length?`<ul class="core">${legacyDoc.core.map(x=>`<li>${learnInlineHtml(x)}</li>`).join('')}</ul>`:'';
+  const backHtml=legacyDoc.back?.length?`<div class="ed-legacy-ls">${legacyDoc.back.map(b=>`<section class="ed-legacy-sec"><h3>${esc(b.title)}</h3><p>${learnInlineHtml(b.text)}</p></section>`).join('')}</div>`:'';
+  return `<div class="wrap ed-wrap country-doc"><header class="ed-plain-hd"><h1>${esc(title)}</h1></header>${coreHtml}${backHtml}</div>`;
+ }
+ const emptyTitle=scope==='country'?(D.countryName?`${D.countryName} 이해하기`:'국가 이해하기'):`${NAME} 이해하기`;
+ return `<div class="wrap ed-wrap"><header class="ed-plain-hd"><h1>${esc(emptyTitle)}</h1><p class="sub">아직 정리된 내용이 없습니다.</p></header></div>`;
 }
-function doorCard(doc,href){
- return `<a class="country-door" href="${href}"><div><b>${esc(doc.name)} 알고 가기</b><span class="sub sm">${doc.back?.length?`핵심과 배경 ${doc.back.length}토막`:'핵심과 배경 읽기'}</span></div><span class="door-go" aria-hidden="true">›</span></a>`;
-}
-function storyList(){
- const doors=[D.about&&doorCard(D.about,'#info/s/about'),D.country&&doorCard(D.country,'#info/s/country')].filter(Boolean);
- const doorsHtml=doors.length?`<div class="about-doors">${doors.join('')}</div>`:'';
- const grid=D.stories.length?`<div class="qs st-ls-grid">${D.stories.map((s,i)=>{const img=storyThumb(s,'');return `<a href="#info/s/${i}">${img?`<img src="${img}" alt="">`:''}<b>${s.q}</b></a>`}).join('')}</div>`:'';
- return `<div class="wrap"><h1>${NAME} 이야기</h1>${doorsHtml}${grid}</div>`;
-}
-function countryView(c){
- const coreHtml=c.core?.length?`<ul class="core">${c.core.map(x=>`<li>${storyText(x)}</li>`).join('')}</ul>`:'';
- const backHtml=c.back?.length?`<div class="bk-ls">${c.back.map((b,i)=>`<details class="bk-item"${i===0?' open':''}><summary>${esc(b.title)}</summary><div class="bk-body"><p>${storyText(b.text)}</p></div></details>`).join('')}</div>`:'';
- return `<div class="wrap country-doc"><a class="bk-go" style="text-decoration:none" href="#info/s">‹ ${esc(NAME)} 이야기</a><h1>${esc(c.name)} 알고 가기</h1>${coreHtml}${backHtml}</div>`;
-}
-const tabs=cur=>`<nav class="tabs" aria-label="동네">${D.areas.map((a,i)=>{const c=RAW_P.filter(p=>p.area===a&&p.photos.length),b=c.find(p=>p.group==='볼 곳')||c[0];return `<a href="#info/a/${i}" class="${i===cur?'on':''}" ${i===cur?'aria-current="true"':''}>${b?pic(b):a.startsWith('씰롬')?'<img src="photos/bangkok-media/silom-1967.jpg?v=b56ca6f6" alt="1967년 씰롬 거리">':''}<b>${a}</b></a>`}).join('')}</nav>`;
-function area(i){const a=D.areas[i],l=allVisiblePlaces().filter(p=>p.area===a&&p.group!=='필요한 곳'),desc=[...new DOMParser().parseFromString(D.info['동네'],'text/html').querySelectorAll('li')].map(x=>x.textContent).find(t=>t.startsWith(a.slice(0,2))||t.startsWith('톤부리')&&a.includes('톤부리'))?.replace(/^[^:]+:\s*/,''),rentCnt=LIST.rent.filter(q=>l.some(p=>km(q,p)<1)).length;
- return {html:`<div class="wrap">${tabs(i)}<section class="ar"><div class="tx"><h1>${a}</h1>${desc?`<p>${esc(desc)}</p>`:''}${LIST.rent.length?`<p class="sub" style="font-size:16px">이 동네 장소에서 직선 1km 안 오토바이 대여점: ${rentCnt?rentCnt+'곳':'없음'}</p>`:''}</div><div class="fg am"></div></section>${Object.values(GR).map(([g,label])=>{const x=l.filter(p=>p.group===g);return x.length?`<h2 class="h2">${label}</h2><div class="pl">${x.map(pc).join('')}</div>`:''}).join('')}</div>`,l}}
-// 준비는 한 쪽에 이어 붙인다. 음식처럼 '- [[장소]] **이름** — 설명' 꼴의 목록은 사진 카드로 바꾼다
-function prep(){const box=document.createElement('div');return `<div class="wrap doc"><h1>준비</h1>${window.TripOffline?.renderPhotoSaver?.(CITY,D)||''}${D.info['한눈에']?`<div class="gl">${D.info['한눈에']}</div>`:''}<nav class="pn" aria-label="준비 항목">${ORDER.map((k,i)=>`<button data-p="${i}">${TITLE[k]||k}</button>`).join('')}</nav>${ORDER.map((k,i)=>{box.innerHTML=D.info[k];for(const t of $$('table',box)){const h=$$('th',t).map(x=>x.textContent);for(const tr of $$('tr',t))$$('td',tr).forEach((d,n)=>{if(n)d.dataset.l=h[n]||''})}for(const li of $$('li',box)){const b=li.firstElementChild;if(!b?.matches('.ln')||li.firstChild!==b||b.nextElementSibling?.tagName!=='B')continue;const p=by[b.dataset.open];b.remove();li.className='fc';li.innerHTML=`<a href="#info/l/${kindOf(p)}/${p.id}"><span class="im">${pic(p)}</span><span>${li.innerHTML.replace(' — ','<br>')}</span><em>${esc(p.name)}${p.fee?' · '+esc(p.fee):''}</em></a>`;li.parentNode.classList.add('fcs')}return `<section class="ps" id="p-${i}"><h2>${TITLE[k]||k}</h2>${box.innerHTML}</section>`}).join('')}</div>`}
+
+// 준비는 한 쪽에 이어 붙인다. '- [[장소]] **이름** — 설명' 꼴의 목록은 사진 카드로 바꾼다
+function prep(){const box=document.createElement('div');return `<div class="wrap doc"><h1>준비</h1>${window.TripOffline?.renderPhotoSaver?.(CITY,D)||''}${D.info['한눈에']?`<div class="gl">${D.info['한눈에']}</div>`:''}<nav class="pn" aria-label="준비 항목">${ORDER.map((k,i)=>`<button data-p="${i}">${TITLE[k]||k}</button>`).join('')}</nav>${ORDER.map((k,i)=>{box.innerHTML=D.info[k];for(const t of $$('table',box)){const h=$$('th',t).map(x=>x.textContent);for(const tr of $$('tr',t))$$('td',tr).forEach((d,n)=>{if(n)d.dataset.l=h[n]||''})}for(const li of $$('li',box)){const b=li.firstElementChild;if(!b?.matches('.ln')||li.firstChild!==b||b.nextElementSibling?.tagName!=='B')continue;const p=by[b.dataset.open];b.remove();li.className='fc';li.innerHTML=`<a href="#map/${p.id}"><span class="im">${pic(p)}</span><span>${li.innerHTML.replace(' — ','<br>')}</span><em>${esc(p.name)}${p.fee?' · '+esc(p.fee):''}</em></a>`;li.parentNode.classList.add('fcs')}return `<section class="ps" id="p-${i}"><h2>${TITLE[k]||k}</h2>${box.innerHTML}</section>`}).join('')}</div>`}
 function groupedSeeHtml(items,render){
  const out=[];
  for(const t of [1,2,3]){
@@ -252,28 +337,57 @@ function groupedSeeHtml(items,render){
  }
  return out.join('');
 }
-let infoEatOrd='reviews';
-function info(r){figMaps.forEach(f=>f());figMaps=[];if(backObs){backObs.disconnect();backObs=null}const [,t,k,id]=r,el=$('#info');let cur='',h,after;
- document.body.dataset.p=(t==='s'&&k!==undefined&&k!==''&&k!=='country'&&k!=='about'&&D.stories[+k])?'s':'';if(t==='l'&&id)document.body.dataset.det='info';else delete document.body.dataset.det;if(t==='s'){cur='/s';if(k==='about'&&D.about){h=countryView(D.about)}else if(k==='country'&&D.country){h=countryView(D.country)}else if(k!==undefined&&k!==''&&D.stories[+k]){h=story(+k);after=()=>runStory(el,+k)}else{h=storyList()}}else if(t==='a'){cur='/a/0';const x=area(+k);h=x.html;after=()=>areaMap($('.am',el),x.l)}
- else if(t==='l'&&LIST[k]?.length){cur='/l/'+k;const eatSorted=k==='eat'?[...LIST.eat].sort(infoEatOrd==='price'?(a,b)=>up(a,b)||!a.fee-!b.fee||byReviews(a,b):byReviews):LIST[k];
-  const sel=by[id]&&kindOf(by[id])===k?by[id]:eatSorted[0];
-  if(!sel){h=`<div class="wrap"><p class="sub">장소가 없습니다.</p></div>`}
-  else{const old=$('.dr',el);if(old?.dataset.k===k&&old.dataset.ord===(k==='eat'?infoEatOrd:'')){old.dataset.v=id?2:1;$$('.it',old).forEach(b=>b.classList.toggle('on',b.dataset.id===sel.id));$('.dt',old).innerHTML=backBar(sel,false,k)+detail(sel);observeBack($('.dt .back',old),$('.dt .acts',old),null);if(id||phone())scrollTo(0,0);return}
-   const infoItem=p=>{
-    if(k==='eat'){
-     const noIm=!p.photos.length,dl=eatDishLine(p);
-     return `<div class="it-w eat-w"><a class="it${noIm?' no-im':''} ${p===sel?'on':''}" data-id="${p.id}" style="text-decoration:none" href="#info/l/${k}/${p.id}">${noIm?'':`<span class="im">${pic(p)}</span>`}<span><b>${esc(p.name)}</b>${localSub(p)}<span class="sub sm num">${esc(dl)}</span></span></a>${gmapLink(p)}${planAddBtn(p)}</div>`;
-    }
-    const noIm=!p.photos.length&&['rent','etc'].includes(k),title=placeTitle(p);
-    return `<div class="it-w"><a class="it${noIm?' no-im':''} ${p===sel?'on':''}" data-id="${p.id}" style="text-decoration:none" href="#info/l/${k}/${p.id}">${noIm?'':`<span class="im">${pic(p)}</span>`}<span><b>${esc(title)}</b>${k==='rent'?'':localSub(p,title)}<span class="sub sm num">${esc(fact(p)||p.area||p.kind)}</span></span></a>${planAddBtn(p)}</div>`;
-   };
-   const eatOrdBar=k==='eat'?`<div class="ord" style="padding:4px 8px 8px"><select class="ord-sel" aria-label="정렬"><option value="reviews" ${infoEatOrd==='reviews'?'selected':''}>후기 많은 순</option><option value="price" ${infoEatOrd==='price'?'selected':''}>싼 순</option></select></div>`:'';
-   const listHtml=k==='see'?groupedSeeHtml(LIST.see,infoItem):eatSorted.map(infoItem).join('');
-   h=`<div class="dr" data-k="${k}" data-ord="${k==='eat'?infoEatOrd:''}" data-v="${id?2:1}"><div class="ls">${eatOrdBar}${listHtml}</div><div class="dt">${backBar(sel,false,k)}${detail(sel)}</div></div>`;after=()=>{observeBack($('.dt .back',el),$('.dt .acts',el),null);const os=$('.dr .ord-sel',el);if(os)os.onchange=e=>{infoEatOrd=e.target.value;info(r)};const o=$('.it.on',el),l=$('.ls',el);if(o&&!phone())l.scrollTop=o.offsetTop-l.clientHeight/3}}}
- else if(t==='p'){cur='/p';h=prep();after=()=>{window.TripOffline?.mountPhotoSaver?.(el,CITY,D);const go=x=>{const e=document.getElementById('p-'+x);if(e)scrollTo(0,e.getBoundingClientRect().top+scrollY-($('.pn',el).offsetHeight+$('#top').offsetHeight+(phone()?$('.rail',el).offsetHeight:0)+16))};
-   el.querySelector('.pn').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.p)};const on=()=>{const l=$$('.ps',el),c=innerHeight+scrollY>=document.documentElement.scrollHeight-4?l.at(-1):l.filter(x=>x.getBoundingClientRect().top<innerHeight*.4).at(-1)||l[0];if(c.id===on.c)return;on.c=c.id;$$('.pn button',el).forEach(b=>{const y='p-'+b.dataset.p===c.id;b.classList.toggle('on',y);if(y)b.parentNode.scrollLeft=b.offsetLeft-60})};addEventListener('scroll',on,{passive:true});figMaps.push(()=>removeEventListener('scroll',on));on();if(k)go(ORDER.indexOf(decodeURIComponent(k)))}}
- else{const openFood=t==='f'&&k?k:'';const coverSrc=D.cover||D.stories[0]?.cover||'',aboutCover=D.about?`<a class="about-cover" href="#info/s/about"><div class="about-cover-hd"><b>${esc(D.about.name)} 알고 가기</b><span class="door-go" aria-hidden="true">›</span></div>${D.about.core?.length?`<ul class="core">${D.about.core.slice(0,3).map(x=>`<li>${esc(plainLinks(x))}</li>`).join('')}</ul>`:''}</a>`:'';h=`<div class="cv"><img src="${coverSrc}" alt="${NAME}"><h1>${NAME}</h1></div><div class="wrap">${aboutCover}${D.stories.length?`<div class="qs">${D.stories.map((s,i)=>{const img=storyThumb(s,coverSrc);return `<a href="#info/s/${i}" class="${img?'':'no-img'}">${img?`<img src="${img}" alt="">`:''}<b>${s.q}</b></a>`}).join('')}</div>`:''}${foodCardsHtml(openFood)}${D.areas.length?`<h2 class="h2">동네</h2>${tabs(-1)}`:''}<h2 class="h2">여기에만 있는 곳</h2><div class="pl">${LIST.see.filter(p=>p.tier===1).map(pc).join('')}</div></div>`;if(openFood)after=()=>{document.getElementById('food-'+openFood)?.scrollIntoView({block:'start'})}}
- el.innerHTML=rail(cur)+`<div class="page">${h}</div>`;scrollTo(0,0);const on=$('.rail .on',el),rl=$('.rail',el);if(on&&phone())rl.scrollLeft=on.offsetLeft-60;after?.()}
+function scrollToTarget(el){
+ if(!el)return;
+ requestAnimationFrame(()=>{
+  const h=($('#top')?.offsetHeight||60)+(phone()?($('.rail')?.offsetHeight||0):0)+16;
+  const top=el.getBoundingClientRect().top+scrollY-h;
+  scrollTo({top:Math.max(0,top),behavior:'auto'});
+ });
+}
+function info(r){figMaps.forEach(f=>f());figMaps=[];if(backObs){backObs.disconnect();backObs=null}const [,t,k,id]=r,el=$('#info');let cur='',activeChId='',activeSecId='',h,after;
+ document.body.dataset.p='';delete document.body.dataset.det;
+ if(t==='l'){
+  if(id&&by[id]){location.replace('#map/'+id);return}
+  if(COLS.includes(k)){pendingMapKind=k}
+  location.replace('#map');return;
+ }
+ if(t==='f'||t==='food'){
+  cur='/food';
+  const focusId=k?decodeURIComponent(k):'';
+  h=renderFoodTab(focusId);
+  if(focusId)after=()=>scrollToTarget(document.getElementById('food-'+focusId));
+ }else if(t==='p'){
+  cur='/p';
+  h=prep();
+  after=()=>{window.TripOffline?.mountPhotoSaver?.(el,CITY,D);const go=x=>{const e=document.getElementById('p-'+x);if(e)scrollTo(0,e.getBoundingClientRect().top+scrollY-($('.pn',el).offsetHeight+$('#top').offsetHeight+(phone()?$('.rail',el).offsetHeight:0)+16))};
+   el.querySelector('.pn').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.p)};const on=()=>{const l=$$('.ps',el),c=innerHeight+scrollY>=document.documentElement.scrollHeight-4?l.at(-1):l.filter(x=>x.getBoundingClientRect().top<innerHeight*.4).at(-1)||l[0];if(c.id===on.c)return;on.c=c.id;$$('.pn button',el).forEach(b=>{const y='p-'+b.dataset.p===c.id;b.classList.toggle('on',y);if(y)b.parentNode.scrollLeft=b.offsetLeft-60})};addEventListener('scroll',on,{passive:true});figMaps.push(()=>removeEventListener('scroll',on));on();if(k)go(ORDER.indexOf(decodeURIComponent(k)))};
+ }else if(t==='city'||(t==='s'&&k==='about')){
+  cur='/city';
+  const chArg=t==='city'?(k||''):'';
+  const secArg=t==='city'?(id||''):'';
+  const hit=secArg?findLearnSection(D.learnCity,secArg):null;
+  activeChId=hit?hit.ch.id:(chArg||(D.learnCity?.chapters?.[0]?.id||''));
+  activeSecId=hit?hit.sec.id:'';
+  h=renderLearnView('city',D.learnCity,D.about,activeChId);
+  after=()=>{
+   const onCh=$('.ed-ch-bar a.on',el);if(onCh)onCh.scrollIntoView({inline:'center',block:'nearest'});
+   if(secArg)scrollToTarget(document.getElementById('sec-'+secArg));
+  };
+ }else{
+  cur='/country';
+  const chArg=t==='country'?(k||''):'';
+  const secArg=t==='country'?(id||''):'';
+  const hit=secArg?findLearnSection(D.learnCountry,secArg):null;
+  activeChId=hit?hit.ch.id:(chArg||(D.learnCountry?.chapters?.[0]?.id||''));
+  activeSecId=hit?hit.sec.id:'';
+  h=renderLearnView('country',D.learnCountry,D.country,activeChId);
+  after=()=>{
+   const onCh=$('.ed-ch-bar a.on',el);if(onCh)onCh.scrollIntoView({inline:'center',block:'nearest'});
+   if(secArg)scrollToTarget(document.getElementById('sec-'+secArg));
+  };
+ }
+ el.innerHTML=rail(cur,activeChId,activeSecId)+`<div class="page">${h}</div>`;scrollTo(0,0);const on=$('.rail .on',el),rl=$('.rail',el);if(on&&phone())rl.scrollLeft=on.offsetLeft-60;after?.()}
 /* 지도·하루 */
 let U=null,myPos=null;const COLS=['see','eat','rent','etc'].filter(k=>tabCount(k)>0);
 function applyMapLarge(pushHist=true,fromPop=false){
@@ -296,14 +410,14 @@ function setMapLarge(v,fromPop=false){
 }
 function use(id){const el=$('#use');if(!U){grow();el.innerHTML=`<aside class="sd" aria-label="장소"></aside><div class="mw"><div class="mp map"></div><div class="ly" role="group" aria-label="지도에 보일 것"></div><div class="pick-bar" hidden><span>숙소 자리를 누르세요</span><button type="button" class="btn" data-stay-pick-cancel>취소</button></div><button type="button" class="map-sz" data-map-size aria-pressed="false">지도 크게</button><button type="button" class="pane-tog l" data-fold="l"></button><button type="button" class="pane-tog r" data-fold="r"></button></div><div class="pt seg"><button data-t="p">장소</button><button data-t="d">내 하루</button></div><section class="dy" aria-label="내 하루"></section>`;el.dataset.t='p';
   const m=createMap($('.mp',el),{zoomControl:false}).setView([D.center.lat,D.center.lng],14);m.attributionControl.setPrefix('');tiles(m);L.control.zoom({position:'bottomright'}).addTo(m);addMapToggle(m,$('.mw',el));window.TripLocate?.attach?.(m,$('.mw',el),{minZoom:14,cityName:NAME,cityCenter:D.center,onPosition:pos=>{myPos=pos;if(U&&!$('#use').hidden){if(!U.sel)side();plan()}},toast});
-  U={m,rail:L.layerGroup().addTo(m),metro:L.layerGroup().addTo(m),stops:L.layerGroup().addTo(m),g:L.layerGroup().addTo(m),ln:L.layerGroup().addTo(m),k:COLS[0]||'see',on:new Set(['see','eat','etc'].filter(k=>COLS.includes(k))),sel:null,returnTab:null,scroll:0,dyScroll:0,mk:{}};m.on('moveend',drawPins);m.on('railbase',()=>{if(U)window.TransitMap?.drawRail?.(m,U.rail)});
+  U={m,rail:L.layerGroup().addTo(m),metro:L.layerGroup().addTo(m),stops:L.layerGroup().addTo(m),g:L.layerGroup().addTo(m),ln:L.layerGroup().addTo(m),k:pendingMapKind&&COLS.includes(pendingMapKind)?pendingMapKind:(COLS[0]||'see'),on:new Set(['see','eat','etc'].filter(k=>COLS.includes(k))),sel:null,returnTab:null,scroll:0,dyScroll:0,mk:{}};pendingMapKind=null;m.on('moveend',drawPins);m.on('railbase',()=>{if(U)window.TransitMap?.drawRail?.(m,U.rail)});
   new ResizeObserver(()=>m.invalidateSize({animate:false})).observe($('.mp',el));applyUseFold();mapLarge=phone()&&getFold('mapLg');applyMapLarge(false);bindDayDrag();if(day().ids.length)fitDay();setTab('p')}
  closeTapCard(true);
  const prevSel=U.sel;
  U.sel=by[id]?id:null;
  if(!prevSel&&U.sel)U.returnTab=el.dataset.t||'p';
  if(U.sel){document.body.dataset.det='map';if(phone()&&mapLarge)setMapLarge(false,true)}else delete document.body.dataset.det;
- if(U.sel){const sk=kindOf(by[id]);if(COLS.includes(sk)){U.k=sk;U.on.add(sk)}}
+ if(U.sel){const sk=kindOf(by[id]);if(COLS.includes(sk)){U.k=sk;U.on.add(sk)}}else if(pendingMapKind&&COLS.includes(pendingMapKind)){U.k=pendingMapKind;U.on.add(pendingMapKind);pendingMapKind=null}
  layers();side();plan();U.m.invalidateSize();
  if(!U.sel&&U.returnTab){const backTab=U.returnTab;U.returnTab=null;if(phone()&&backTab==='d'){setTab('d');if($('.dy'))$('.dy').scrollTop=U.dyScroll||0}}
  const sig=Y.d+day().ids.join();if(!U.sel&&U.sig!==undefined&&U.sig!==sig)fitDay();U.sig=sig;
@@ -514,6 +628,27 @@ function drawPins(){if(!U)return;const {m}=U;window.TransitMap?.drawRail?.(m,U.r
  if(m.getZoom()<=13)window.TransitMap?.drawStops?.(m,U.stops,window.TRANSIT?.stops,{excludeCity:CITY,showBusMinZoom:7,nameMinZoom:11});
  else U.stops.clearLayers();
  const ks=[U.k,...COLS.filter(k=>k!==U.k)].filter(k=>U.on.has(k)),pool=ks.flatMap(k=>LIST[k]),set=[...new Set([sel,...ids.map(i=>by[i]),by[Y.base],...pool].filter(Boolean))];U.mk=pins(m,U.g,set,{hot:U.sel,num:i=>ids.indexOf(i)+1,pick:i=>{if(getFold('useL'))setUseFold('l',false);location.hash='#map/'+i}})}
+/* 이미지 확대 모달 */
+function ensureImgModal(){
+ let el=$('#img-modal');
+ if(!el){
+  el=document.createElement('div');el.id='img-modal';el.className='modal img-modal';el.hidden=true;document.body.appendChild(el);
+  el.addEventListener('click',e=>{if(e.target===el||e.target.closest('[data-img-close]'))closeImgModal()});
+ }
+ return el;
+}
+function openImgModal(src,cap=''){
+ if(!src)return;
+ const el=ensureImgModal();
+ el.innerHTML=`<div class="imbox" role="dialog" aria-modal="true" aria-label="${esc(cap||'사진 크게 보기')}"><button type="button" class="img-x" data-img-close aria-label="닫기">✕</button><img src="${esc(src)}" alt="${esc(cap||'')}">${cap?`<p class="imcap">${esc(cap)}</p>`:''}</div>`;
+ el.hidden=false;
+ cityOverlay.push('img');
+ el.querySelector('.img-x')?.focus();
+}
+function closeImgModal(fromPop=false){
+ const el=$('#img-modal');
+ if(el&&!el.hidden){el.hidden=true;syncOverlayPop(fromPop)}
+}
 /* 숙소 직접 넣기 */
 let stayDraft=null,pickingStay=false,stayTrigger=null,pickHandler=null;
 function ensureStayModal(){
@@ -694,10 +829,11 @@ document.addEventListener('click',e=>{if(performance.now()<suppressClickUntil&&e
   return;
  }
  if(d.fold){setUseFold(d.fold,!getFold(d.fold==='l'?'useL':'useR'));return}
- if(d.open){if(inUse&&t.closest('.tapc')&&getFold('useL'))setUseFold('l',false);if(inUse&&!U.sel){U.scroll=$('.sd').scrollTop;if($('.dy'))U.dyScroll=$('.dy').scrollTop}const p=by[d.open];if(!p)return;const nextHash=inUse||p.custom?'#map/'+d.open:`#info/l/${kindOf(p)}/${d.open}`;closeTapCard(true);cityOverlay.replaceTo(nextHash);return}
+ if(d.open){if(inUse&&t.closest('.tapc')&&getFold('useL'))setUseFold('l',false);if(inUse&&!U.sel){U.scroll=$('.sd').scrollTop;if($('.dy'))U.dyScroll=$('.dy').scrollTop}const p=by[d.open];if(!p)return;closeTapCard(true);cityOverlay.replaceTo('#map/'+d.open);return}
+ if(d.zoomImg){openImgModal(d.zoomImg,d.zoomCap||'');return}
+ if(d.jumpFood){const fe=document.getElementById('food-'+d.jumpFood);if(fe)scrollToTarget(fe);return}
  if(d.course){const l=d.course.split(',').filter(i=>inDay(i)<0);day().ids.push(...l);refresh();toast(l.length?`${l.length}곳을 ${dayName(Y.d)}에 담았습니다`:'이미 일정에 있습니다');return}
  if(d.copy!==undefined){copyText(d.copy);return}
- if(d.food){const card=t.closest('.fd-card'),body=card?.querySelector('.fd-body'),ic=t.querySelector('.fd-ic');if(card&&body){const exp=t.getAttribute('aria-expanded')==='true';body.hidden=exp;card.classList.toggle('open',!exp);t.setAttribute('aria-expanded',String(!exp));if(ic)ic.textContent=exp?'+':'−'}return}
  if('taleTog'in d){const more=t.previousElementSibling;if(more){const exp=t.getAttribute('aria-expanded')==='true';more.hidden=exp;t.setAttribute('aria-expanded',String(!exp));t.textContent=exp?'이야기 더 읽기':'접기'}return}
  if('backTog'in d){const more=t.previousElementSibling;if(more){const exp=t.getAttribute('aria-expanded')==='true';more.hidden=exp;t.setAttribute('aria-expanded',String(!exp));t.textContent=exp?`더 깊이 알기 (${more.querySelectorAll('.bk-item').length})`:'접기'}return}
  if('addTrip'in d){const getPt=c=>c==='family'?T.family:T.cities[c];const res=TripLogic.insertCityInStops(S.stops,CITY,getPt);if(res.inserted){S.stops=res.stops;S.homeLeg=null;save();plan();toast(`${NAME}${eulReul(NAME)} 전체 여행에 넣었습니다`)}return}
@@ -726,6 +862,7 @@ document.addEventListener('keydown',e=>{
   if(dayMenuOpen){closeDayMenu();return}
   if(clusterOpen){closeTapCard();return}
   if(pickingStay){endStayPick(true);return}
+  const im=$('#img-modal');if(im&&!im.hidden){closeImgModal();return}
   const m=$('#stay-modal');if(m&&!m.hidden){closeStayModal();return}
   if(phone()&&mapLarge){setMapLarge(false);return}
  }
