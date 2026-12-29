@@ -253,7 +253,8 @@ function updateSlimBar(){
  if(!phone()||pickerOpen||reorderOpen){el.hidden=true;return}
  const sumEl=$('.sum2');
  if(!sumEl){el.hidden=true;return}
- const hide=sumEl.getBoundingClientRect().bottom>56;
+ const topH=parseFloat(getComputedStyle(document.body).getPropertyValue('--h'))||56;
+ const hide=sumEl.getBoundingClientRect().bottom>topH;
  el.hidden=hide;
 }
 
@@ -275,14 +276,14 @@ function draw(){
  const hasMiss=missing.length>0;
  const headCost=hasMiss?`최소 약 ${won(all)}`:`약 ${won(all)}`;
  const budgetLine=over
-  ?`<b class="bad">${won(all-T.budget)} 넘음</b>${hasMiss?` · 빠진 값 ${missing.length}개`:''}`
-  :hasMiss?`<b class="honest">많아야 ${won(T.budget-all)} 남음 · 빠진 값 ${missing.length}개</b>`:`<span class="sub sm">예산 250만원에서 ${won(T.budget-all)} 남음</span>`;
- const showMiss=missExpanded||missing.length<=3?missing:missing.slice(0,3);
- const moreMiss=!missExpanded&&missing.length>3?`<li><button type="button" class="miss-btn" data-miss-more>나머지 ${missing.length-3}개 보기</button></li>`:'';
- const missListHtml=hasMiss?`<ul class="miss-ls">${showMiss.map(it=>`<li><button type="button" class="miss-btn" data-jump="${esc(it.targetId)}"><span>${esc(it.label)}</span>${it.altText?`<span class="sub sm num">${esc(it.altText)}</span>`:''}</button></li>`).join('')}${moreMiss}</ul>`:'';
+  ?`<b class="bad">${won(all-T.budget)} 넘음</b>`
+  :hasMiss?`<b class="honest">많아야 ${won(T.budget-all)} 남음</b>`:`<span class="sub">250만원 중 ${won(T.budget-all)} 남음</span>`;
+ const missListHtml=hasMiss&&missExpanded?`<ul class="miss-ls">${missing.map(it=>`<li><button type="button" class="miss-btn" data-jump="${esc(it.targetId)}"><span class="miss-lb">${esc(it.label)}</span>${it.altText?`<span class="sub sm num">${esc(it.altText)}</span>`:'<span class="miss-go" aria-hidden="true">↗</span>'}</button></li>`).join('')}</ul>`:'';
+ const movePct=Math.min(100,move/T.budget*100);
+ const cityPct=Math.min(100-movePct,city/T.budget*100);
 
  $('.hd2').textContent=`${md(START)}~${md(END)}`;
- $('.tl').innerHTML=`<div class="sum2"><div class="tot num"><div><span class="sub sm">지금까지 정한 것</span><b class="big2">${headCost}</b><span class="bud-line">${budgetLine}</span></div><div><span class="sub sm">도시에서 쓰는 돈</span><b>${city?won(city):'박 수 미정'}</b></div><div><span class="sub sm">도시 사이 이동·비행기</span><b>${won(move)}</b></div></div><div class="pg"><i style="width:${Math.min(100,move/T.budget*100)}%"></i><i class="b" style="width:${Math.min(100-Math.min(100,move/T.budget*100),city/T.budget*100)}%"></i></div>${missListHtml}${un.length?`<p class="sm sub">박 수를 안 정한 ${un.map(s=>nm(s.c)).join(', ')}의 생활비는 아직 안 들어 있습니다.</p>`:''}<div class="sum-act"><button type="button" class="btn" data-open-reorder>순서·박 수</button></div></div>
+ $('.tl').innerHTML=`<div class="sum2"><div class="sum-top"><div class="sum-main num"><b class="big2">${headCost}</b><span class="bud-line">${budgetLine}</span></div><button type="button" class="btn sum-ro" data-open-reorder>순서·박 수</button></div><div class="pg" aria-hidden="true"><i style="width:${movePct}%"></i><i class="b" style="width:${cityPct}%"></i></div><div class="sum-meta num"><span class="sum-split"><span><i class="dot-c" aria-hidden="true"></i>도시 <b>${city?won(city):'미정'}</b></span><span><i class="dot-m" aria-hidden="true"></i>이동 <b>${won(move)}</b></span></span>${hasMiss?`<button type="button" class="miss-tog" data-miss-tog aria-expanded="${missExpanded}">빠진 값 ${missing.length}개<i class="chev" aria-hidden="true"></i></button>`:''}</div>${missListHtml}${un.length?`<p class="sum-un sm sub">박 수 미정 · ${un.map(s=>nm(s.c)).join(', ')}</p>`:''}</div>
  ${bar(t)}<div class="sg">${t.segs.map((s,i)=>`<p class="num"><b>${t.segs.length>1?name[i]:'전체'}</b> ${md(s.from)}~${md(s.to)} · 잘 수 있는 밤 ${s.to-s.from-s.move}${s.move?` (이동 중 ${s.move}박은 뺌)`:''} · ${s.left<0?`<b class="bad">${-s.left}박 넘침</b>`:s.left?`<b>${s.left}박 남음</b>`:'<b>딱 맞음</b>'}</p>`).join('')}</div>
  <p class="hm">${mdw(START)} 한국 출발</p>${rows}${legCard({...t.home},'home','home')}<p class="hm">${mdw(END)} 한국 도착${t.home.arrive!==null&&t.home.arrive>END?` <span class="bad sm num">지금 일정대로면 ${mdw(t.home.arrive)}</span>`:''}</p>
  <div class="ad"><button type="button" class="btn main" data-open-picker>도시 고르기</button></div><p class="sub sm">금액은 1명 기준 어림입니다. 여행자 보험, 비자, 통신, 기름값, ATM 수수료, 선물은 들어 있지 않습니다.</p>`;
@@ -711,6 +712,7 @@ document.addEventListener('click',e=>{
  if(add){requestInsertCity(add.dataset.pkAdd,add);return}
  const rm=e.target.closest('[data-pk-rm]');
  if(rm){removeCityById(rm.dataset.pkRm);return}
+ if(e.target.closest('[data-miss-tog]')){missExpanded=!missExpanded;draw();return}
  if(e.target.closest('[data-miss-more]')){missExpanded=true;draw();return}
  const jump=e.target.closest('[data-jump]');
  if(jump){
