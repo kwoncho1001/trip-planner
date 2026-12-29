@@ -47,7 +47,7 @@ const baseBtn=(id,small=false)=>{const on=Y.base===id,nm=by[id]?.name||'';return
 const addBtn=id=>{const n=inDay(id),nm=by[id]?placeTitle(by[id]):'';return `<button type="button" class="add ${n>=0?'on has-d':''}" data-day="${id}" aria-label="${esc(nm)} ${n>=0?`${dayShort(n)} 일정에 있음`:`${dayName(Y.d)}에 담기`}">${n>=0?`✓<small>${esc(dayShort(n))}</small>`:'+'}</button>`};
 const bedAddBtn=id=>{const on=Y.base===id,nm=by[id]?.name||'';return `<button type="button" class="add ${on?'on':''}" data-base="${id}" aria-label="${esc(nm)} ${on?'숙소 해제':'여기서 묵기'}">${on?'✓':'+'}</button>`};
 const planAddBtn=p=>{const K=kindOf(p);return K==='bed'?bedAddBtn(p.id):TripLogic.canPlanKind(K)?addBtn(p.id):''};
-const backBar=(p,inMap,infoK)=>{const K=kindOf(p),act=K==='bed'?baseBtn(p.id,true):TripLogic.canPlanKind(K)?dayBtn(p.id,true):'',backLabel=inMap&&phone()&&U?.returnTab==='d'?'‹ 내 하루':'‹ 목록';return `<div class="back ${inMap?'':'bk'}">${inMap?`<button type="button" class="bk-go" data-unsel>${backLabel}</button>`:`<a class="bk-go" style="text-decoration:none" href="#info/l/${infoK}">‹ 목록</a>`}${act}</div>`};
+const backBar=p=>{const K=kindOf(p),act=K==='bed'?baseBtn(p.id,true):TripLogic.canPlanKind(K)?dayBtn(p.id,true):'',backLabel=phone()&&U?.returnTab==='d'?'‹ 내 하루':'‹ 목록';return `<div class="back"><button type="button" class="bk-go" data-unsel>${backLabel}</button>${act}</div>`};
 let backObs=null;
 function observeBack(backEl,actsEl,rootEl){
  if(backObs){backObs.disconnect();backObs=null}
@@ -66,7 +66,7 @@ const viewCtx=p=>({cityName:NAME,cur:CUR,unit:UNIT,rents:LIST.rent,shortName:p&&
 const priceOf=p=>TripLogic.priceText(p,viewCtx(p));
 const inWon=p=>p.v&&kindOf(p)!=='bed'?`<small>${won(p.v)}</small>`:'';
 const rating=p=>[p.rating&&`구글 ${p.rating}`].filter(Boolean);
-const detail=function(p,inMap){
+const detail=function(p){
  const v=TripLogic.placeView(p,viewCtx(p)),K=v.kind,plan=TripLogic.canPlanKind(K),web=p.web&&K!=='bed'?`<a class="btn" target="_blank" rel="noopener" href="${esc(p.web)}">홈페이지</a>`:'';
  const gmapBtn=p.gmap?`<a class="btn" target="_blank" rel="noopener" href="${esc(p.gmap)}">구글 지도</a>`:'';
  const kvHtml=v.rows.map(r=>{
@@ -76,21 +76,42 @@ const detail=function(p,inMap){
   else body=esc(r.value);
   return `<div><span>${esc(r.label)}</span><span>${body}</span></div>`;
  }).join('');
- const coreHtml=v.core.length?`<ul class="core">${v.core.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
- const foldTale=inMap&&v.tale.length>=2&&v.tale.join('').length>220;
- const taleHtml=v.tale.length?`<div class="tale">${foldTale?`<p>${esc(v.tale[0])}</p><div class="tale-more" hidden>${v.tale.slice(1).map(t=>`<p>${esc(t)}</p>`).join('')}</div><button type="button" class="btn tale-tog" data-tale-tog aria-expanded="false">이야기 더 읽기</button>`:v.tale.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:'';
- const backItems=v.back.map((b,i)=>`<details class="bk-item"${!inMap&&i===0?' open':''}><summary>${esc(b.title)}</summary><div class="bk-body"><p>${esc(b.text)}</p></div></details>`).join('');
- const backHtml=v.back.length?(inMap?`<div class="back-sec"><div class="back-more" hidden><h2 class="h3">더 깊이 알기</h2><div class="bk-ls">${backItems}</div></div><button type="button" class="btn tale-tog" data-back-tog aria-expanded="false">더 깊이 알기 (${v.back.length})</button></div>`:`<section class="back-sec"><h2 class="h3">더 깊이 알기</h2><div class="bk-ls">${backItems}</div></section>`):'';
+ let storyBlock='';
+ if(v.learn){
+  const isExp=v.learn.track==='experiential';
+  const leadHtml=v.learn.lead?`<p class="pd-lead">${learnInlineHtml(v.learn.lead)}</p>`:'';
+  const detHtml=v.learn.details?.length?`<aside class="pd-det"><h2>${isExp?'현장 포인트':'현장에서 눈에 들어올 디테일'}</h2><ul>${v.learn.details.map(d=>`<li>${learnInlineHtml(d)}</li>`).join('')}</ul></aside>`:'';
+  const extraHtml=v.learn.extra?`<div class="pd-extra"><h2>${isExp?'방문·관찰 팁':'보충 이야기'}</h2><p>${learnInlineHtml(v.learn.extra)}</p></div>`:'';
+  const chLinks=(v.learn.chapters||[]).map(renderChapterLinkChip).filter(Boolean);
+  const chHtml=chLinks.length?`<div class="pd-chs"><span class="pd-sec-lb">배경 더 알아보기</span><div class="pd-ch-ls">${chLinks.join('')}</div></div>`:'';
+  storyBlock=`<div class="pd-story">${leadHtml}${detHtml}${extraHtml}${chHtml}</div>`;
+ }else{
+  const coreHtml=v.core.length?`<ul class="core">${v.core.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
+  const foldTale=v.tale.length>=2&&v.tale.join('').length>220;
+  const taleHtml=v.tale.length?`<div class="tale">${foldTale?`<p>${esc(v.tale[0])}</p><div class="tale-more" hidden>${v.tale.slice(1).map(t=>`<p>${esc(t)}</p>`).join('')}</div><button type="button" class="btn tale-tog" data-tale-tog aria-expanded="false">이야기 더 읽기</button>`:v.tale.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:'';
+  const backItems=v.back.map(b=>`<details class="bk-item"><summary>${esc(b.title)}</summary><div class="bk-body"><p>${esc(b.text)}</p></div></details>`).join('');
+  const backHtml=v.back.length?`<div class="back-sec"><div class="back-more" hidden><h2 class="h3">더 깊이 알기</h2><div class="bk-ls">${backItems}</div></div><button type="button" class="btn tale-tog" data-back-tog aria-expanded="false">더 깊이 알기 (${v.back.length})</button></div>`:'';
+  const lookHtml=v.look.length?`<h2 class="h3">볼 것</h2><ul class="look">${v.look.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
+  storyBlock=`${v.why?`<p class="why">${esc(v.why)}</p>`:''}${coreHtml}${taleHtml}${backHtml}${lookHtml}${v.text?`<p class="t2">${esc(v.text)}</p>`:''}`;
+ }
  const linkedFoods=K==='eat'?(D.foods||[]).filter(f=>(f.eats||[]).includes(p.id)):[];
- const coreMeta=[...(p.status?[v.closedCore,v.hoursCore]:[v.hoursCore,v.closedCore]),...v.rating].filter(Boolean);
+ const fdRelHtml=linkedFoods.length?`<div class="pd-chs fd-rel"><span class="pd-sec-lb">이 음식 알아보기</span><div class="pd-ch-ls">${linkedFoods.map(f=>`<a class="xref" href="#info/food/${esc(f.id)}">${esc(f.name)}</a>`).join('')}</div></div>`:'';
+ const metaItems=[];
+ if(p.status&&v.closedCore)metaItems.push({text:v.closedCore,warn:true});
+ if(v.hoursCore)metaItems.push({text:v.hoursCore,warn:false});
+ if(!p.status&&v.closedCore)metaItems.push({text:v.closedCore,warn:true});
+ for(const r of v.rating)metaItems.push({text:r,warn:false});
  const showStrip=p.photos.length||(K==='see'&&!p.custom);
- return `${showStrip?`<div class="strip" ${p.photos.length?'':'style="--sh:72px"'}>${p.photos.length?p.photos.map((_,i)=>pic(p,i)).join(''):pic(p)}</div>`:''}<div class="pd"><p class="sub sm">${esc(v.sub)}</p><h1>${esc(v.title)}</h1>${v.local?`<p class="local sub sm"><span>${esc(v.local)}</span><button type="button" class="cp" data-copy="${esc(v.local)}">복사</button></p>`:''}
- <p class="pr num">${v.price?`<b>${esc(v.price)} ${v.priceWon?`<small>${esc(v.priceWon)}</small>`:''}</b>`:''}${coreMeta.map(r=>`<span>${esc(r)}</span>`).join('')}</p>${v.award?`<p class="aw">${esc(v.award)}</p>`:''}
- <div class="acts">${K==='bed'?baseBtn(p.id):plan?dayBtn(p.id):''}${p.custom?`<button type="button" class="btn" data-stay-edit="${p.id}">고치기</button><button type="button" class="btn" data-stay-del="${p.id}">지우기</button>`:''}${inMap?`<a class="btn" target="_blank" rel="noopener" href="${go2(p)}">길 찾기</a>`:`<a class="btn" href="#map/${p.id}">지도에서 보기</a>`}${gmapBtn}${K==='eat'?'':web}${K==='eat'?'':(p.phone?`<a class="btn" href="tel:${esc(p.phone.replace(/[^+\d]/g,''))}">전화</a>`:'')}</div>
- ${v.why?`<p class="why">${esc(v.why)}</p>`:''}${coreHtml}${taleHtml}${backHtml}${v.look.length?`<h2 class="h3">볼 것</h2><ul class="look">${v.look.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${v.text?`<p class="t2">${esc(v.text)}</p>`:''}
- ${v.menu.length?`<h2 class="h3">메뉴와 값</h2><table class="mn num">${v.menu.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.local)}</td><td class="sub">${esc(m.won)}</td></tr>`).join('')}</table>`:''}${linkedFoods.length?`<p class="fd-rel sm">이 음식 알아보기: ${linkedFoods.map(f=>`<a href="#info/food/${esc(f.id)}">${esc(f.name)}</a>`).join(', ')}</p>`:''}
+ const stripHtml=showStrip?`<div class="strip-w"><div class="strip" ${p.photos.length?'':'style="--sh:72px"'}>${p.photos.length?p.photos.map((src,i)=>`<button type="button" class="pd-ph" data-zoom-img="${esc(src)}" data-zoom-cap="${esc(v.title)}" aria-label="${esc(v.title)} 사진 ${i+1} 크게 보기">${pic(p,i)}</button>`).join(''):pic(p)}</div>${p.photos.length>1?`<span class="strip-cnt num" aria-hidden="true">${p.photos.length}장</span>`:''}</div>`:'';
+ const srcs=(p.src||[]).filter(u=>typeof u==='string'&&u.startsWith('http'));
+ const srcHtml=srcs.length?`<details class="ed-src pd-src"><summary>출처 (${srcs.length})</summary><ul>${srcs.map(u=>{try{return `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace('www.',''))}</a></li>`}catch{return ''}}).filter(Boolean).join('')}</ul></details>`:'';
+ return `${stripHtml}<div class="pd"><header class="pd-hd">${v.sub?`<p class="pd-kicker">${esc(v.sub)}</p>`:''}<h1>${esc(v.title)}</h1>${v.local?`<p class="local sub sm"><span>${esc(v.local)}</span><button type="button" class="cp" data-copy="${esc(v.local)}">복사</button></p>`:''}</header>
+ ${v.price||metaItems.length||v.award?`<div class="pd-facts"><p class="pr num">${v.price?`<b>${esc(v.price)}${v.priceWon?` <small>${esc(v.priceWon)}</small>`:''}</b>`:''}${metaItems.map(m=>`<span${m.warn?' class="pd-warn"':''}>${esc(m.text)}</span>`).join('')}</p>${v.award?`<p class="aw">${esc(v.award)}</p>`:''}</div>`:''}
+ <div class="acts">${K==='bed'?baseBtn(p.id):plan?dayBtn(p.id):''}${p.custom?`<button type="button" class="btn" data-stay-edit="${p.id}">고치기</button><button type="button" class="btn" data-stay-del="${p.id}">지우기</button>`:''}<a class="btn" target="_blank" rel="noopener" href="${go2(p)}">길 찾기</a>${gmapBtn}${K==='eat'?'':web}${K==='eat'?'':(p.phone?`<a class="btn" href="tel:${esc(p.phone.replace(/[^+\d]/g,''))}">전화</a>`:'')}</div>
+ ${storyBlock}
+ ${v.menu.length?`<h2 class="h3">메뉴와 값</h2><table class="mn num">${v.menu.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.local)}</td><td class="sub">${esc(m.won)}</td></tr>`).join('')}</table>`:''}${fdRelHtml}
  ${kvHtml?`<div class="kv">${kvHtml}</div>`:''}
- ${v.reviews.length?`<h2 class="h3">다녀온 사람들</h2><div class="rv">${v.reviews.map(r=>`<p>${esc(r.say)} <span class="sub sm num">${r.stars?'★'+r.stars+' ':''}${r.when}</span></p>`).join('')}</div>`:''}${p.src?.length?`<p class="sm sub sr">값과 설명의 출처: ${p.src.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace('www.',''))}</a>`).join(', ')}</p>`:''}</div>`};
+ ${v.reviews.length?`<h2 class="h3">다녀온 사람들</h2><div class="rv">${v.reviews.map(r=>`<p>${esc(r.say)} <span class="sub sm num">${r.stars?'★'+r.stars+' ':''}${r.when}</span></p>`).join('')}</div>`:''}${srcHtml}</div>`};
 /* 지도 공통 */
 let figMaps=[];
 const photoPin=(p,s)=>L.divIcon({className:'',iconSize:[s,s],html:`<div class="mk ${kindOf(p)}">${p.photos.length?`<span>${pic(p)}</span>`:''}</div>`});
@@ -432,7 +453,7 @@ const anchor=()=>by[day().ids.at(-1)]||by[Y.base];
 const ORD={see:'tier',eat:'reviews',rent:'price',etc:'near'};
 function sorted(k,a){const o=ORD[k],v=p=>p.v??1e9,d=p=>km(a,p);return [...LIST[k]].sort((x,y)=>o==='near'?d(x)-d(y):o==='reviews'?byReviews(x,y):o==='price'?v(x)-v(y)||!x.fee-!y.fee||d(x)-d(y):0)}
 function side(){const s=$('.sd');
- if(U.sel){s.innerHTML=backBar(by[U.sel],true)+detail(by[U.sel],true);s.scrollTop=0;observeBack($('.back',s),$('.acts',s),s);return}
+ if(U.sel){s.innerHTML=backBar(by[U.sel])+detail(by[U.sel]);s.scrollTop=0;observeBack($('.back',s),$('.acts',s),s);return}
  if(backObs){backObs.disconnect();backObs=null}
  const k=U.k,a=anchor(),c=U.m.getCenter(),from=a||{lat:c.lat,lng:c.lng};
  const l=sorted(k,from);

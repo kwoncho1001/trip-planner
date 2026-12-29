@@ -571,7 +571,7 @@ function placeView(p,ctx={}){
  add('여는 날',(p.only||[]).join(', '));
  add('주소',p.address);
  add('전화',p.phone);
- return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',core:p.core||[],text:p.text||'',tale:p.tale||[],back:p.back||[],look,menu,rows,reviews:Array.isArray(p.reviews)?p.reviews:[]};
+ return {id:p.id,kind:K,title,local,sub,price,priceWon,hoursCore,closedCore,rating,award:p.award||'',why:p.why||'',learn:p.learn||null,core:p.core||[],text:p.text||'',tale:p.tale||[],back:p.back||[],look,menu,rows,reviews:Array.isArray(p.reviews)?p.reviews:[]};
 }
 
 function pickTripLabelDir(q,cw,ch,put,mapSize,avoidBoxes){
