@@ -296,7 +296,7 @@ function setMapLarge(v,fromPop=false){
 }
 function use(id){const el=$('#use');if(!U){grow();el.innerHTML=`<aside class="sd" aria-label="장소"></aside><div class="mw"><div class="mp map"></div><div class="ly" role="group" aria-label="지도에 보일 것"></div><div class="pick-bar" hidden><span>숙소 자리를 누르세요</span><button type="button" class="btn" data-stay-pick-cancel>취소</button></div><button type="button" class="map-sz" data-map-size aria-pressed="false">지도 크게</button><button type="button" class="pane-tog l" data-fold="l"></button><button type="button" class="pane-tog r" data-fold="r"></button></div><div class="pt seg"><button data-t="p">장소</button><button data-t="d">내 하루</button></div><section class="dy" aria-label="내 하루"></section>`;el.dataset.t='p';
   const m=createMap($('.mp',el),{zoomControl:false}).setView([D.center.lat,D.center.lng],14);m.attributionControl.setPrefix('');tiles(m);L.control.zoom({position:'bottomright'}).addTo(m);addMapToggle(m,$('.mw',el));window.TripLocate?.attach?.(m,$('.mw',el),{minZoom:14,cityName:NAME,cityCenter:D.center,onPosition:pos=>{myPos=pos;if(U&&!$('#use').hidden){if(!U.sel)side();plan()}},toast});
-  U={m,rail:L.layerGroup().addTo(m),metro:L.layerGroup().addTo(m),stops:L.layerGroup().addTo(m),g:L.layerGroup().addTo(m),ln:L.layerGroup().addTo(m),k:COLS[0]||'see',on:new Set(['see','eat','etc'].filter(k=>COLS.includes(k))),ord:'',seeKind:'',sel:null,scroll:0,mk:{}};m.on('moveend',drawPins);m.on('railbase',()=>{if(U)window.TransitMap?.drawRail?.(m,U.rail)});
+  U={m,rail:L.layerGroup().addTo(m),metro:L.layerGroup().addTo(m),stops:L.layerGroup().addTo(m),g:L.layerGroup().addTo(m),ln:L.layerGroup().addTo(m),k:COLS[0]||'see',on:new Set(['see','eat','etc'].filter(k=>COLS.includes(k))),sel:null,scroll:0,mk:{}};m.on('moveend',drawPins);m.on('railbase',()=>{if(U)window.TransitMap?.drawRail?.(m,U.rail)});
   new ResizeObserver(()=>m.invalidateSize({animate:false})).observe($('.mp',el));applyUseFold();mapLarge=phone()&&getFold('mapLg');applyMapLarge(false);bindDayDrag();if(day().ids.length)fitDay();setTab('p')}
  closeTapCard(true);
  U.sel=by[id]?id:null;
@@ -312,25 +312,14 @@ const setTab=t=>{closeTapCard();if(phone()&&mapLarge)setMapLarge(false);$('#use'
 const layers=()=>$('.ly').innerHTML=COLS.map(k=>`<button data-ly="${k}" class="${k} ${U.on.has(k)?'on':''}" aria-pressed="${U.on.has(k)}"><i></i>${LAY[k]}</button>`).join('');
 const fitDay=()=>{const l=[...day().ids,Y.base].filter(i=>by[i]).map(i=>[by[i].lat,by[i].lng]);if(!l.length)return;if(l.length<=2){const b=U.m.getBounds();if(l.some(ll=>!b.contains(ll)))U.m.panTo(L.latLngBounds(l).getCenter());return}const padTL=phone()?(mapLarge?[16,56]:[28,52]):[40,60],padBR=phone()?(mapLarge?[56,72]:[28,28]):[60,48];U.m.fitBounds(L.latLngBounds(l),{paddingTopLeft:padTL,paddingBottomRight:padBR,maxZoom:14,animate:false})};
 const anchor=()=>by[day().ids.at(-1)]||by[Y.base];
-const ORD={see:['tier','near','rate','price'],eat:['reviews','price','near','rate'],rent:['price','near','rate'],etc:['near']},ON={tier:'중요한 순',reviews:'후기 많은 순',price:'싼 순',rate:'평점 높은 순'};
-function sorted(k,o,a){if(o==='loc'&&myPos)return window.TripLocate?window.TripLocate.sortPlacesByPos(LIST[k],myPos):[...LIST[k]].sort((x,y)=>km(myPos,x)-km(myPos,y));const v=p=>p.v??1e9,d=p=>km(a,p);return [...LIST[k]].sort((x,y)=>o==='near'?d(x)-d(y):o==='reviews'?byReviews(x,y):o==='rate'?score(y)-score(x):o==='price'?v(x)-v(y)||!x.fee-!y.fee||d(x)-d(y):0)}
+const ORD={see:'tier',eat:'reviews',rent:'price',etc:'near'};
+function sorted(k,a){const o=ORD[k],v=p=>p.v??1e9,d=p=>km(a,p);return [...LIST[k]].sort((x,y)=>o==='near'?d(x)-d(y):o==='reviews'?byReviews(x,y):o==='price'?v(x)-v(y)||!x.fee-!y.fee||d(x)-d(y):0)}
 function side(){const s=$('.sd');
  if(U.sel){s.innerHTML=backBar(by[U.sel],true)+detail(by[U.sel],true);s.scrollTop=0;observeBack($('.back',s),$('.acts',s),s);return}
  if(backObs){backObs.disconnect();backObs=null}
  const k=U.k,a=anchor(),c=U.m.getCenter(),from=a||{lat:c.lat,lng:c.lng};
- const opts=myPos?['loc',...ORD[k]]:ORD[k],o=opts.includes(U.ord)?U.ord:ORD[k][0];
- let l=sorted(k,o,from);
- let kindSel='';
- if(k==='see'){
-  const kc=new Map();
-  for(const p of LIST.see)if(p.kind)kc.set(p.kind,(kc.get(p.kind)||0)+1);
-  const kinds=[...kc.entries()].sort((x,y)=>y[1]-x[1]);
-  if(U.seeKind&&!kc.has(U.seeKind))U.seeKind='';
-  if(U.seeKind)l=l.filter(p=>p.kind===U.seeKind);
-  kindSel=`<select class="kind-sel" aria-label="종류 고르기"><option value="">모든 종류</option>${kinds.map(([nm,cnt])=>`<option value="${esc(nm)}" ${nm===U.seeKind?'selected':''}>${esc(nm)} ${cnt}</option>`).join('')}</select>`;
- }
- const ordBar=`<div class="ord">${kindSel}<select class="ord-sel" aria-label="정렬">${opts.map(x=>`<option value="${x}" ${x===o?'selected':''}>${x==='loc'?'내 위치에서 가까운 순':x==='near'?`${a?esc(a.name.split('(')[0]):'지도 가운데'}에서 가까운 순`:ON[x]}</option>`).join('')}</select></div>`;
- const head=`<div class="hd"><div class="tb7">${COLS.map(x=>`<button data-k="${x}" class="${k===x?'on':''}">${LAY[x]}<small class="num">${tabCount(x)}</small></button>`).join('')}</div>${ordBar}</div>`;
+ const l=sorted(k,from);
+ const head=`<div class="hd"><div class="tb7">${COLS.map(x=>`<button data-k="${x}" class="${k===x?'on':''}">${LAY[x]}<small class="num">${tabCount(x)}</small></button>`).join('')}</div></div>`;
  const row=p=>{const d=dist(km(myPos||from,p)),myDist=myPos?` · <span class="nw">내 위치 ${esc(d)}</span>`:'',shut=hours(p,wd(Y.d))?.length===0;
   if(k==='eat'){
    const noIm=!p.photos.length,dl=eatDishLine(p);
@@ -341,10 +330,8 @@ function side(){const s=$('.sd');
   const sub=k==='rent'?[p.deposit&&'보증금 '+p.deposit,p.minAge&&p.minAge+'세부터',rating(p)[0]]:[p.kind,p.hours];
   const right=k==='rent'?`<div class="cd-r"><span class="sm sub num">${d}</span>${addBtn(p.id)}</div>`:`<span class="sm sub num">${d}</span>`;
   return `<div class="cd np${k==='rent'?' rent-cd':''}" data-hov="${p.id}"><button data-open="${p.id}"><b>${esc(title)}</b>${k==='rent'?'':localSub(p,title)}${priceOf(p)?`<span class="px num">${esc(priceOf(p))} ${k==='rent'?inWon(p):''}</span>`:''}<span class="sub sm num">${sub.filter(Boolean).map(esc).join(' · ')}</span></button>${right}</div>`};
- const listHtml=k==='see'&&o==='tier'?groupedSeeHtml(l,row):l.map(row).join('');
- s.innerHTML=head+listHtml;s.scrollTop=U.scroll;$('.tb7 .on',s)?.scrollIntoView?.({inline:'nearest',block:'nearest'});
- const os=$('.ord-sel',s);if(os)os.onchange=e=>{U.ord=e.target.value;U.scroll=0;side()};
- const ks=$('.kind-sel',s);if(ks)ks.onchange=e=>{U.seeKind=e.target.value;U.scroll=0;side();drawPins()}}
+ const listHtml=k==='see'?groupedSeeHtml(l,row):l.map(row).join('');
+ s.innerHTML=head+listHtml;s.scrollTop=U.scroll;$('.tb7 .on',s)?.scrollIntoView?.({inline:'nearest',block:'nearest'})}
 const IC_GRIP='<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><circle cx="4.5" cy="3" r="1.15"/><circle cx="9.5" cy="3" r="1.15"/><circle cx="4.5" cy="7" r="1.15"/><circle cx="9.5" cy="7" r="1.15"/><circle cx="4.5" cy="11" r="1.15"/><circle cx="9.5" cy="11" r="1.15"/></svg>';
 const IC_MORE='<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>';
 const IC_EXT='<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 8.5 3.5M4.5 3.5h4v4"/></svg>';
@@ -523,7 +510,7 @@ function bindDayDrag(){
 function drawPins(){if(!U)return;const {m}=U;window.TransitMap?.drawRail?.(m,U.rail);window.TransitMap?.drawMetro?.(m,U.metro,CITY);if(pickingStay){U.g.clearLayers();U.stops.clearLayers();return}const ids=day().ids.filter(i=>by[i]),sel=U.sel&&by[U.sel];U.ln.clearLayers();const path=[by[Y.base],...ids.map(i=>by[i]),by[Y.base]].filter(Boolean);if(ids.length&&path.length>1){const ll=path.map(p=>[p.lat,p.lng]);L.polyline(ll,{color:'#fff',weight:7,opacity:.85,interactive:false}).addTo(U.ln);L.polyline(ll,{color:'#0b6e4f',weight:4,dashArray:'2 9',interactive:false}).addTo(U.ln)}
  if(m.getZoom()<=13)window.TransitMap?.drawStops?.(m,U.stops,window.TRANSIT?.stops,{excludeCity:CITY,showBusMinZoom:7,nameMinZoom:11});
  else U.stops.clearLayers();
- const ks=[U.k,...COLS.filter(k=>k!==U.k)].filter(k=>U.on.has(k)),pool=ks.flatMap(k=>k==='see'&&U.seeKind?LIST.see.filter(p=>p.kind===U.seeKind):LIST[k]),set=[...new Set([sel,...ids.map(i=>by[i]),by[Y.base],...pool].filter(Boolean))];U.mk=pins(m,U.g,set,{hot:U.sel,num:i=>ids.indexOf(i)+1,pick:i=>{if(getFold('useL'))setUseFold('l',false);location.hash='#map/'+i}})}
+ const ks=[U.k,...COLS.filter(k=>k!==U.k)].filter(k=>U.on.has(k)),pool=ks.flatMap(k=>LIST[k]),set=[...new Set([sel,...ids.map(i=>by[i]),by[Y.base],...pool].filter(Boolean))];U.mk=pins(m,U.g,set,{hot:U.sel,num:i=>ids.indexOf(i)+1,pick:i=>{if(getFold('useL'))setUseFold('l',false);location.hash='#map/'+i}})}
 /* 숙소 직접 넣기 */
 let stayDraft=null,pickingStay=false,stayTrigger=null,pickHandler=null;
 function ensureStayModal(){
@@ -700,7 +687,7 @@ document.addEventListener('click',e=>{if(performance.now()<suppressClickUntil&&e
     else if(!U.m.getBounds().contains([p.lat,p.lng]))fitDay();
    }
   }
-  if(inUse&&!U.sel&&U.ord==='near'){U.scroll=$('.sd').scrollTop;side()}
+  if(inUse&&!U.sel&&U.k==='etc'){U.scroll=$('.sd').scrollTop;side()}
   return;
  }
  if(d.fold){setUseFold(d.fold,!getFold(d.fold==='l'?'useL':'useR'));return}
