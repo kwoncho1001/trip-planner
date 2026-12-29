@@ -523,3 +523,58 @@ body.tr .pk-open{border-radius:999px}
 @media(prefers-reduced-motion:reduce){
  .miss-tog .chev{transition:none}
 }
+
+/* 전체 여행 도시 카드(.tc) · 이동 구간(.leg) 초압축 미니멀 */
+.tc{grid-template-columns:112px minmax(0,1fr);border-radius:12px}
+.tc .im{min-height:0}
+.tc .tb{padding:11px 13px;display:grid;gap:6px}
+.tc .th{align-items:flex-start;gap:6px}
+.tc .tc-hd{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}
+.tc .tb h2{font-size:17px;font-weight:750;line-height:1.25;letter-spacing:-.02em}
+.tc .tc-dt{font-size:12.5px;color:var(--sub);line-height:1.3;white-space:nowrap}
+.tc .th .mv{display:inline-flex;align-items:center;gap:1px;flex:none;margin:-3px -4px 0 0}
+.tc .th .mv button{position:relative;width:28px;height:28px;min-width:28px;min-height:28px;border-radius:7px;font-size:14px;color:var(--sub);display:grid;place-items:center;transition:background-color .15s ease,color .15s ease}
+.tc .th .mv button:disabled{opacity:.28}
+.tc .tb .nt2{margin:0;gap:6px;flex-wrap:nowrap}
+.tc .tc-step{display:inline-flex;align-items:center;gap:1px;padding:2px;border-radius:8px;background:var(--soft);border:1px solid var(--line)}
+.tc .tc-step button{position:relative;width:26px;height:26px;min-width:26px;min-height:26px;border:0;border-radius:6px;background:#fff;box-shadow:0 1px 2px rgb(0 0 0/.06);font-size:15px;font-weight:600;line-height:1;display:grid;place-items:center;transition:transform .14s var(--ease),background-color .15s ease}
+.tc .tc-step button:not(:disabled):active{transform:scale(.94)}
+.tc .tc-step button:disabled{opacity:.32;background:transparent;box-shadow:none}
+.tc .tc-step output{min-width:36px;padding:0 3px;font-size:13.5px;font-weight:700;line-height:1}
+.tc .dt-tog{position:relative;min-height:30px;height:30px;padding:0 9px;border-radius:8px;font-size:12px;font-weight:650}
+.tc .ct{gap:8px;flex-wrap:nowrap;align-items:center}
+.tc .tc-cost{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:1px 6px;line-height:1.25}
+.tc .tc-cost .big{font-size:16px;font-weight:750;letter-spacing:-.02em;white-space:nowrap}
+.tc .tc-cost .sub{font-size:12px;line-height:1.25;white-space:nowrap}
+.tc .ct a.btn{flex:none;min-height:32px;padding:0 11px;border-radius:8px;font-size:12.5px;font-weight:650}
+.tc .tb details{margin-top:-2px}
+.tc .tb summary{min-height:24px;margin-top:0;font-size:12px;font-weight:600;color:var(--sub);gap:4px}
+.tc .tb summary::after{content:"▾";font-size:11px;opacity:.75}
+.tc .tb details[open] summary::after{content:"▴"}
+.tc .tb summary::-webkit-details-marker{display:none}
+.tc .tb summary{list-style:none}
+.tc .cr2>div{padding:5px 0;font-size:13px}
+.tc.fam .tb{gap:2px}
+.tc.fam .tb p{font-size:13px;line-height:1.4}
+@media(hover:hover) and (pointer:fine){
+ .tc .th .mv button:not(:disabled):hover{background:var(--soft);color:var(--ink)}
+ .tc .tc-step button:not(:disabled):hover{background:var(--soft)}
+}
+@media(max-width:860px){
+ .tc{grid-template-columns:72px minmax(0,1fr)}
+ .tc .tb{padding:9px 10px;gap:5px}
+ .tc .tc-hd{gap:1px 6px}
+ .tc .tb h2{font-size:15.5px}
+ .tc .tc-dt{font-size:11.5px}
+ .tc .th .mv button{width:26px;height:26px;min-width:26px;min-height:26px;font-size:13.5px}
+ .tc .tc-step button{width:24px;height:24px;min-width:24px;min-height:24px;font-size:14.5px}
+ .tc .tc-step output{min-width:34px;font-size:13px}
+ .tc .dt-tog{min-height:28px;height:28px;padding:0 8px;font-size:11.5px}
+ .tc .tc-cost{flex-direction:column;align-items:flex-start;gap:0}
+ .tc .tc-cost .big{font-size:15px}
+ .tc .tc-cost .sub{font-size:11.5px}
+ .tc .ct a.btn{min-height:30px;padding:0 10px;font-size:12px}
+ .tc .tb summary{min-height:22px;font-size:11.5px}
+ .leg{padding:7px 0;gap:10px;font-size:13.5px}
+ .leg .leg-night,.leg .gap-add{min-height:30px;padding:0 9px;font-size:12px;border-radius:7px}
+}
