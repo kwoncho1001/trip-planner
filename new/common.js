@@ -153,13 +153,6 @@ function displayLocal(title,local){
  if(t&&t.toLowerCase()===l.toLowerCase())return '';
  return l;
 }
-function matchesPlaceQuery(p,query,extra){
- const q=normalizeSearchText(String(query||'').trim());
- if(!q)return true;
- const rentShort=kindOf(p)==='rent'?shortShop(p?.name||''):'';
- const hay=normalizeSearchText([p?.name,rentShort,extra,p?.local,p?.kind,p?.dish,p?.area,p?.why].filter(Boolean).join(' '));
- return hay.includes(q);
-}
 function matchesCityQuery(c,query){
  const q=normalizeSearchText(String(query||'').trim());
  if(!q)return true;
@@ -673,7 +666,7 @@ function wheelEventToZoomDelta(e){
  if(e.ctrlKey)return Math.max(-0.5,Math.min(0.5,-dy/100));
  return Math.max(-0.5,Math.min(0.5,-dy/360));
 }
-const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,isFamilyCity,filterGapCandidates,eulReul,kindOf,canPlanKind,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesPlaceQuery,matchesCityQuery,stopCardId,insertCityInStops,stepNights,toggleDayTrip,legNight,computeTimeline,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins,calcCityCost};
+const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,isFamilyCity,filterGapCandidates,eulReul,kindOf,canPlanKind,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesCityQuery,stopCardId,insertCityInStops,stepNights,toggleDayTrip,legNight,computeTimeline,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins,calcCityCost};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */
