@@ -672,7 +672,21 @@ function stripHl(s){
 function cleanRemovedLinks(s){
  return String(s??'').replace(/\(\s*\)/g,'').replace(/\s+([.,)])/g,'$1').replace(/ {2,}/g,' ').trim();
 }
-const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,isFamilyCity,filterGapCandidates,eulReul,kindOf,canPlanKind,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesCityQuery,stopCardId,insertCityInStops,stepNights,toggleDayTrip,legNight,computeTimeline,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins,calcCityCost,stripHl,cleanRemovedLinks};
+function shortXrefTitle(title){
+ return String(title??'').split(/\s*(?:—|–|:)\s*/)[0].trim();
+}
+function extractParenXrefs(text){
+ const refs=[];
+ const cleaned=String(text??'').replace(/\s*\(\s*(\[\[(?:country|city):[^\]]+\]\](?:\s*[,·;]\s*\[\[(?:country|city):[^\]]+\]\])*)\s*\)/g,(_,inner)=>{
+  inner.replace(/\[\[(country|city):([^\]]+)\]\]/g,(__,scope,id)=>{
+   refs.push({scope,id:id.trim()});
+   return '';
+  });
+  return '';
+ });
+ return {text:refs.length?cleanRemovedLinks(cleaned):cleaned,refs};
+}
+const TripLogic={TRIPCOM_CITY_IDS,ymd,tripComStayUrl,km,dist,won,CUR_UNITS,MAP_ZOOM_OPTS,wheelEventToZoomDelta,mergeCities,isFlight,defaultLegIndex,isLegacyDefaultState,migrateState,detourKm,routeRankOf,bestInsertIndex,sortCandidatesForGap,median,isFamilyCity,filterGapCandidates,eulReul,kindOf,canPlanKind,MAX_STAY_KRW,CUSTOM_STAYS_KEY,foldText,normalizeSearchText,displayLocal,matchesCityQuery,stopCardId,insertCityInStops,stepNights,toggleDayTrip,legNight,computeTimeline,defaultBedPrice,missingBudgetItems,seeGroup,seePin,hours,parseKrw,isShortMapUrl,shortShop,shopNames,isVisibleStay,parseLatLng,customStayToPlace,loadCustomStaysMap,getCustomStays,saveCustomStay,deleteCustomStay,resolveStoryLabels,storyLabel,pickTripLabelDir,hasMissingItem,missingText,fmtPriceStr,fmtCurVal,feeLine,priceText,reviewCount,eatRatingText,placeView,findPlaceDay,movePlaceToDay,clusterPins,calcCityCost,stripHl,cleanRemovedLinks,shortXrefTitle,extractParenXrefs};
 if(typeof module!=='undefined'&&module.exports)module.exports=TripLogic;
 
 /* 브라우저 실행부 */

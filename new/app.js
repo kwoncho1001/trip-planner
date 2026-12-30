@@ -314,17 +314,19 @@ function findLearnSection(doc,targetId){
  return null;
 }
 
-function learnInlineHtml(text){
+function learnInlineHtml(text,curScope=''){
  let s=esc(text||'');
  let removed=false;
  s=s.replace(/\[\[(country|city):([^\]]+)\]\]/g,(_,scope,tid)=>{
   const doc=scope==='country'?D.learnCountry:D.learnCity;
   const hit=findLearnSection(doc,tid);
   if(hit){
-   const prefix=scope==='country'?(D.countryName||'국가'):NAME;
-   const shortT=hit.sec.title.split(':')[0].trim();
-   const secNo=hit.ch.id==='0'?'':`${esc(hit.sec.id)} · `;
-   return `<a class="xref" href="#info/${scope}/${esc(hit.ch.id)}/${esc(hit.sec.id)}">${esc(prefix)} ${secNo}${esc(shortT)}</a>`;
+   const prefix=scope===curScope?'':(scope==='country'?(D.countryName||'국가'):NAME);
+   const shortT=TripLogic.shortXrefTitle(hit.sec.title);
+   const secNo=hit.ch.id==='0'?'':hit.sec.id;
+   const head=[prefix,secNo].filter(Boolean).join(' ');
+   const label=head?`${head} · ${shortT}`:shortT;
+   return `<a class="xref" href="#info/${scope}/${esc(hit.ch.id)}/${esc(hit.sec.id)}" title="${esc(hit.sec.title)}">${esc(label)}</a>`;
   }
   removed=true;
   return '';
@@ -369,9 +371,10 @@ function renderChapterLinkChip(ref){
  const doc=ref.scope==='country'?D.learnCountry:D.learnCity;
  const hit=findLearnSection(doc,ref.id);
  if(!hit)return '';
- const secNo=hit.ch.id==='0'?'':`${hit.sec.id}. `;
- const label=`${ref.scope==='country'?(D.countryName||'국가'):NAME} ${secNo}${hit.sec.title}`;
- return `<a class="xref" href="#info/${esc(ref.scope)}/${esc(hit.ch.id)}/${esc(hit.sec.id)}">${esc(label)}</a>`;
+ const secNo=hit.ch.id==='0'?'':`${hit.sec.id} · `;
+ const shortT=TripLogic.shortXrefTitle(hit.sec.title);
+ const label=`${ref.scope==='country'?(D.countryName||'국가'):NAME} ${secNo}${shortT}`;
+ return `<a class="xref" href="#info/${esc(ref.scope)}/${esc(hit.ch.id)}/${esc(hit.sec.id)}" title="${esc(hit.sec.title)}">${esc(label)}</a>`;
 }
 
 function renderFoodTab(focusId=''){
@@ -421,13 +424,28 @@ function renderLearnView(scope,learnDoc,legacyDoc,chId=''){
   const totalSecs=numberedChs.reduce((s,c)=>s+(c.sections?.length||0),0);
   const hero=chIdx===0?(learnDoc.cover?`<header class="ed-hero"><img src="${esc(learnDoc.cover)}" alt="${esc(learnDoc.title||'')}"><div class="ed-hero-in"><span class="ed-hero-kicker num">${numberedChs.length}장 · ${totalSecs}절</span><h1>${esc(learnDoc.title)}</h1>${learnDoc.subtitle?`<p>${esc(learnDoc.subtitle)}</p>`:''}</div></header>`:`<div class="wrap ed-wrap ed-hd-only"><header class="ed-plain-hd"><h1>${esc(learnDoc.title)}</h1>${learnDoc.subtitle?`<p class="sub">${esc(learnDoc.subtitle)}</p>`:''}</header></div>`):'';
   const chBar=`<div class="ed-ch-bar-wrap"><nav class="ed-ch-bar" aria-label="장 고르기">${chs.map((c,i)=>`<a href="#info/${scope}/${esc(c.id)}" class="${i===chIdx?'on':''}">${c.id==='0'?'':`<span class="num">${esc(c.id)}장</span>`}<b>${esc(c.shortTitle||c.title)}</b></a>`).join('')}</nav></div>`;
-  const leadHtml=chIdx===0&&learnDoc.lead?`<div class="ed-lead">${learnDoc.lead.split(/\n+/).map(p=>`<p>${learnInlineHtml(p)}</p>`).join('')}</div>`:'';
+  const leadHtml=chIdx===0&&learnDoc.lead?`<div class="ed-lead">${learnDoc.lead.split(/\n+/).map(p=>`<p>${learnInlineHtml(p,scope)}</p>`).join('')}</div>`:'';
   const chTag=chIdx>0||!hero?'h1':'h2';
   const crumbHtml=chIdx>0?`<p class="ed-crumb">${esc(learnDoc.title)}</p>`:'';
   const secsHtml=ch.sections.map(sec=>{
+   const secRefs=[];
+   const seenRef=new Set([`${scope}:${ch.id}/${sec.id}`]);
+   const collectRefs=raw=>{
+    const {text,refs}=TripLogic.extractParenXrefs(raw);
+    for(const r of refs){
+     const doc=r.scope==='country'?D.learnCountry:D.learnCity;
+     const hit=findLearnSection(doc,r.id);
+     if(!hit)continue;
+     const key=`${r.scope}:${hit.ch.id}/${hit.sec.id}`;
+     if(seenRef.has(key))continue;
+     seenRef.add(key);
+     secRefs.push({scope:r.scope,ch:hit.ch,sec:hit.sec});
+    }
+    return text;
+   };
    const blocksHtml=(sec.blocks||[]).map(b=>{
     if(b.type==='h')return `<h4>${esc(b.text)}</h4>`;
-    if(b.type==='p')return `<p>${learnInlineHtml(b.text)}</p>`;
+    if(b.type==='p')return `<p>${learnInlineHtml(collectRefs(b.text),scope)}</p>`;
     if(b.type==='img'){
      const items=b.items||[];
      if(items.length===2){
@@ -438,11 +456,17 @@ function renderLearnView(scope,learnDoc,legacyDoc,chId=''){
     }
     return '';
    }).join('');
-   const detHtml=sec.details?.length?`<aside class="ed-det"><h4>현장에서 눈에 들어올 디테일</h4><ul>${sec.details.map(d=>`<li>${learnInlineHtml(d)}</li>`).join('')}</ul></aside>`:'';
+   const detHtml=sec.details?.length?`<aside class="ed-det"><h4>현장에서 눈에 들어올 디테일</h4><ul>${sec.details.map(d=>`<li>${learnInlineHtml(collectRefs(d),scope)}</li>`).join('')}</ul></aside>`:'';
+   const refsHtml=secRefs.length?`<div class="ed-refs"><span class="sm sub">이어서 읽기</span><div class="ed-ref-ls">${secRefs.map(r=>{
+    const prefix=r.scope===scope?'':(r.scope==='country'?(D.countryName||'국가'):NAME);
+    const secTag=r.ch.id==='0'?(prefix?`${prefix} 한눈에`:'한눈에'):[prefix,r.sec.id].filter(Boolean).join(' ');
+    const shortT=TripLogic.shortXrefTitle(r.sec.title);
+    return `<a class="ed-ref-chip" href="#info/${esc(r.scope)}/${esc(r.ch.id)}/${esc(r.sec.id)}" title="${esc(r.sec.title)}"><span class="ed-ref-tag num">${esc(secTag)}</span><b>${esc(shortT)}</b><span class="ed-ref-go" aria-hidden="true">↗</span></a>`;
+   }).join('')}</div></div>`:'';
    const relPlaces=(sec.places||[]).map(pid=>by[pid]).filter(Boolean);
    const relHtml=relPlaces.length?`<div class="ed-rel"><span class="sm sub">지도에서 관련 장소 보기</span><div class="ed-rel-ls">${relPlaces.map(p=>`<a class="ed-rel-chip" href="#map/${esc(p.id)}">${p.photos?.[0]?`<img src="${esc(p.photos[0])}" alt="">`:''}<b>${esc(p.name.split('(')[0])}</b></a>`).join('')}</div></div>`:'';
    const srcHtml=sec.sources?.length?`<details class="ed-src"><summary>출처 (${sec.sources.length})</summary><ul>${sec.sources.map(s=>`<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a></li>`).join('')}</ul></details>`:'';
-   return `<section class="ed-sec" id="sec-${esc(sec.id)}"><div class="ed-sec-hd">${isZero?'':`<span class="ed-sec-no num">${esc(sec.id)}</span>`}<h3>${esc(sec.title)}</h3></div><div class="ed-prose">${blocksHtml}</div>${detHtml}${relHtml}${srcHtml}</section>`;
+   return `<section class="ed-sec" id="sec-${esc(sec.id)}"><div class="ed-sec-hd">${isZero?'':`<span class="ed-sec-no num">${esc(sec.id)}</span>`}<h3>${esc(sec.title)}</h3></div><div class="ed-prose">${blocksHtml}</div>${detHtml}${refsHtml}${relHtml}${srcHtml}</section>`;
   }).join('');
   const prevCh=chIdx>0?chs[chIdx-1]:null;
   const nextCh=chIdx<chs.length-1?chs[chIdx+1]:null;
