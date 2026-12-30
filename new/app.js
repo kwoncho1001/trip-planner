@@ -205,7 +205,7 @@ const detail=function(p){
 let figMaps=[];
 const photoPin=(p,s)=>L.divIcon({className:'',iconSize:[s,s],html:`<div class="mk ${kindOf(p)}">${p.photos.length?`<span>${pic(p)}</span>`:''}</div>`});
 // 이름표: 사진 핀 + 이름 → 사진 핀 → 점, 값 이름표 → 점. 겹치면 뒤의 것부터 줄인다
-const tip=p=>{const title=placeTitle(p);const why=p.why||p.dish||'';const meta=[priceOf(p),rating(p)[0],p.hours&&p.hours.split(' / ')[0]].filter(Boolean).join(' · ');return `${p.photos[0]?`<img src="${p.photos[0]}" alt="">`:''}<div class="tip-b"><b>${esc(title)}</b>${localSub(p,title)}<span class="tip-k sub">${esc(p.kind||'')}</span>${why?`<p class="tip-w">${esc(why)}</p>`:''}${meta?`<span class="tip-m num">${esc(meta)}</span>`:''}</div>`};
+const tip=p=>{const title=placeTitle(p);const why=TripLogic.stripHl(p.why||p.dish||'');const meta=[priceOf(p),rating(p)[0],p.hours&&p.hours.split(' / ')[0]].filter(Boolean).join(' · ');return `${p.photos[0]?`<img src="${p.photos[0]}" alt="">`:''}<div class="tip-b"><b>${esc(title)}</b>${localSub(p,title)}<span class="tip-k sub">${esc(p.kind||'')}</span>${why?`<p class="tip-w">${esc(why)}</p>`:''}${meta?`<span class="tip-m num">${esc(meta)}</span>`:''}</div>`};
 /* 오버레이 뒤로가기: 공통 createOverlayHistory 사용 */
 let mapLarge=false,dayMenuOpen=false,dayMenuTrigger=null,clusterOpen=false,detMoreOpen=false,detMoreTrigger=null;
 const hasAnyOverlay=()=>dayMenuOpen||clusterOpen||detMoreOpen||Boolean($('#img-modal')&&!$('#img-modal').hidden)||Boolean($('#stay-modal')&&!$('#stay-modal').hidden)||(phone()&&mapLarge);
@@ -313,38 +313,49 @@ function findLearnSection(doc,targetId){
 
 function learnInlineHtml(text){
  let s=esc(text||'');
+ let removed=false;
  s=s.replace(/\[\[(country|city):([^\]]+)\]\]/g,(_,scope,tid)=>{
   const doc=scope==='country'?D.learnCountry:D.learnCity;
   const hit=findLearnSection(doc,tid);
   if(hit){
    const prefix=scope==='country'?(D.countryName||'국가'):NAME;
    const shortT=hit.sec.title.split(':')[0].trim();
-   return `<a class="xref" href="#info/${scope}/${esc(hit.ch.id)}/${esc(hit.sec.id)}">${esc(prefix)} ${esc(hit.sec.id)} · ${esc(shortT)}</a>`;
+   const secNo=hit.ch.id==='0'?'':`${esc(hit.sec.id)} · `;
+   return `<a class="xref" href="#info/${scope}/${esc(hit.ch.id)}/${esc(hit.sec.id)}">${esc(prefix)} ${secNo}${esc(shortT)}</a>`;
   }
-  const fallbackName=scope==='country'?(D.countryName||'국가 이해하기'):`${NAME} 이해하기`;
-  return `<a class="xref" href="#info/${scope}">${esc(fallbackName)} (${esc(tid)})</a>`;
+  removed=true;
+  return '';
  });
  s=s.replace(/\[\[(?:place:)?([^\]]+)\]\]/g,(_,pid)=>{
   const p=by[pid];
-  return p?`<a class="ln" href="#map/${esc(p.id)}">${esc(p.name.split('(')[0])}</a>`:esc(pid);
+  if(p)return `<a class="ln" href="#map/${esc(p.id)}">${esc(p.name.split('(')[0])}</a>`;
+  removed=true;
+  return '';
  });
+ if(removed)s=TripLogic.cleanRemovedLinks(s);
  s=s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
- return s.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+ s=s.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+ s=s.replace(/==([^=\n]*?)==/g,(_,inner)=>inner.trim()?`<mark class="hl">${inner}</mark>`:'');
+ return removed?TripLogic.cleanRemovedLinks(s):s;
 }
 
 function rail(cur,activeChId='',activeSecId=''){
  const a=(h,t,n='',c='')=>`<a href="#info${h}" class="${c} ${cur===h?'on':''}"><span>${t}</span>${n!==''?`<i class="num">${n}</i>`:''}</a>`;
  const cChs=D.learnCountry?.chapters||[];
  const tChs=D.learnCity?.chapters||[];
+ const countChs=chs=>chs.filter(c=>c.id!=='0').length;
  const chList=(scope,chs)=>chs.length?`<div class="rail-chs">${chs.map(ch=>{
   const chOn=activeChId===ch.id;
-  const secsHtml=chOn&&ch.sections?.length?`<div class="rail-secs">${ch.sections.map(s=>`<a href="#info/${scope}/${esc(ch.id)}/${esc(s.id)}" class="rail-sec ${activeSecId===s.id?'on':''}"><span>${esc(s.id)} ${esc(s.title)}</span></a>`).join('')}</div>`:'';
-  return `<a href="#info/${scope}/${esc(ch.id)}" class="rail-ch ${chOn?'on':''}"><span>${esc(ch.id)}. ${esc(ch.shortTitle||ch.title)}</span></a>${secsHtml}`;
+  const isZero=ch.id==='0';
+  const chLabel=isZero?esc(ch.shortTitle||ch.title||'한눈에'):`${esc(ch.id)}. ${esc(ch.shortTitle||ch.title)}`;
+  const secsHtml=chOn&&ch.sections?.length?`<div class="rail-secs">${ch.sections.map(s=>`<a href="#info/${scope}/${esc(ch.id)}/${esc(s.id)}" class="rail-sec ${activeSecId===s.id?'on':''}"><span>${isZero?esc(s.title):`${esc(s.id)} ${esc(s.title)}`}</span></a>`).join('')}</div>`:'';
+  return `<a href="#info/${scope}/${esc(ch.id)}" class="rail-ch ${chOn?'on':''}"><span>${chLabel}</span></a>${secsHtml}`;
  }).join('')}</div>`:'';
+ const cCnt=countChs(cChs),tCnt=countChs(tChs);
  return `<nav class="rail" aria-label="알아보기 목차">`+
-  a('/country','국가 이해하기',cChs.length?`${cChs.length}장`:'')+
+  a('/country','국가 이해하기',cCnt?`${cCnt}장`:'')+
   (cur==='/country'?chList('country',cChs):'')+
-  a('/city','도시 이해하기',tChs.length?`${tChs.length}장`:'')+
+  a('/city','도시 이해하기',tCnt?`${tCnt}장`:'')+
   (cur==='/city'?chList('city',tChs):'')+
   a('/food','음식',HAS_FOODS?D.foods.length:'')+
   a('/p','준비')+
@@ -355,7 +366,8 @@ function renderChapterLinkChip(ref){
  const doc=ref.scope==='country'?D.learnCountry:D.learnCity;
  const hit=findLearnSection(doc,ref.id);
  if(!hit)return '';
- const label=`${ref.scope==='country'?(D.countryName||'국가'):NAME} ${hit.sec.id}. ${hit.sec.title}`;
+ const secNo=hit.ch.id==='0'?'':`${hit.sec.id}. `;
+ const label=`${ref.scope==='country'?(D.countryName||'국가'):NAME} ${secNo}${hit.sec.title}`;
  return `<a class="xref" href="#info/${esc(ref.scope)}/${esc(hit.ch.id)}/${esc(hit.sec.id)}">${esc(label)}</a>`;
 }
 
@@ -388,9 +400,12 @@ function renderFoodTab(focusId=''){
  return `<div class="wrap ed-wrap"><header class="ed-plain-hd"><h1>음식</h1><p class="sub">${esc(NAME)}과 ${esc(D.countryName||'현지')}의 밥상과 거리 음식 ${D.foods.length}가지</p><div class="fd-toc">${toc}</div></header>${secs.join('')}</div>`;
 }
 
+const isLearnArtImg=src=>/(?:^|\/)photos\/learn-/.test(String(src||''));
 function renderLearnFigure(imgItem,single=true){
- const cap=imgItem.cap?`<figcaption>${esc(imgItem.cap)}</figcaption>`:'';
- return `<figure class="ed-fig${single?'':' ed-fig-half'}"><button type="button" class="ed-img-btn" data-zoom-img="${esc(imgItem.src)}" data-zoom-cap="${esc(imgItem.cap||'')}" aria-label="${esc(imgItem.cap||'사진 크게 보기')}"><img loading="lazy" src="${esc(imgItem.src)}" alt="${esc(imgItem.cap||'')}"></button>${cap}</figure>`;
+ const isArt=isLearnArtImg(imgItem.src);
+ const capText=TripLogic.stripHl(imgItem.cap||'');
+ const cap=capText?`<figcaption>${esc(capText)}</figcaption>`:'';
+ return `<figure class="ed-fig${single?'':' ed-fig-half'}${isArt?' ed-fig-art':''}"><button type="button" class="ed-img-btn" data-zoom-img="${esc(imgItem.src)}" data-zoom-cap="${esc(capText)}" aria-label="${esc(capText||'사진 크게 보기')}"><img loading="lazy" src="${esc(imgItem.src)}" alt="${esc(capText)}"></button>${cap}</figure>`;
 }
 
 function renderLearnView(scope,learnDoc,legacyDoc,chId=''){
@@ -398,9 +413,11 @@ function renderLearnView(scope,learnDoc,legacyDoc,chId=''){
   const chs=learnDoc.chapters;
   const chIdx=Math.max(0,chs.findIndex(c=>c.id===chId));
   const ch=chs[chIdx];
-  const totalSecs=chs.reduce((s,c)=>s+(c.sections?.length||0),0);
-  const hero=chIdx===0?(learnDoc.cover?`<header class="ed-hero"><img src="${esc(learnDoc.cover)}" alt="${esc(learnDoc.title||'')}"><div class="ed-hero-in"><span class="ed-hero-kicker num">${chs.length}장 · ${totalSecs}절</span><h1>${esc(learnDoc.title)}</h1>${learnDoc.subtitle?`<p>${esc(learnDoc.subtitle)}</p>`:''}</div></header>`:`<div class="wrap ed-wrap ed-hd-only"><header class="ed-plain-hd"><h1>${esc(learnDoc.title)}</h1>${learnDoc.subtitle?`<p class="sub">${esc(learnDoc.subtitle)}</p>`:''}</header></div>`):'';
-  const chBar=`<div class="ed-ch-bar-wrap"><nav class="ed-ch-bar" aria-label="장 고르기">${chs.map((c,i)=>`<a href="#info/${scope}/${esc(c.id)}" class="${i===chIdx?'on':''}"><span class="num">${esc(c.id)}장</span><b>${esc(c.shortTitle||c.title)}</b></a>`).join('')}</nav></div>`;
+  const isZero=ch.id==='0';
+  const numberedChs=chs.filter(c=>c.id!=='0');
+  const totalSecs=numberedChs.reduce((s,c)=>s+(c.sections?.length||0),0);
+  const hero=chIdx===0?(learnDoc.cover?`<header class="ed-hero"><img src="${esc(learnDoc.cover)}" alt="${esc(learnDoc.title||'')}"><div class="ed-hero-in"><span class="ed-hero-kicker num">${numberedChs.length}장 · ${totalSecs}절</span><h1>${esc(learnDoc.title)}</h1>${learnDoc.subtitle?`<p>${esc(learnDoc.subtitle)}</p>`:''}</div></header>`:`<div class="wrap ed-wrap ed-hd-only"><header class="ed-plain-hd"><h1>${esc(learnDoc.title)}</h1>${learnDoc.subtitle?`<p class="sub">${esc(learnDoc.subtitle)}</p>`:''}</header></div>`):'';
+  const chBar=`<div class="ed-ch-bar-wrap"><nav class="ed-ch-bar" aria-label="장 고르기">${chs.map((c,i)=>`<a href="#info/${scope}/${esc(c.id)}" class="${i===chIdx?'on':''}">${c.id==='0'?'':`<span class="num">${esc(c.id)}장</span>`}<b>${esc(c.shortTitle||c.title)}</b></a>`).join('')}</nav></div>`;
   const leadHtml=chIdx===0&&learnDoc.lead?`<div class="ed-lead">${learnDoc.lead.split(/\n+/).map(p=>`<p>${learnInlineHtml(p)}</p>`).join('')}</div>`:'';
   const chTag=chIdx>0||!hero?'h1':'h2';
   const crumbHtml=chIdx>0?`<p class="ed-crumb">${esc(learnDoc.title)}</p>`:'';
@@ -410,7 +427,10 @@ function renderLearnView(scope,learnDoc,legacyDoc,chId=''){
     if(b.type==='p')return `<p>${learnInlineHtml(b.text)}</p>`;
     if(b.type==='img'){
      const items=b.items||[];
-     if(items.length===2)return `<div class="ed-figs-2">${items.map(it=>renderLearnFigure(it,false)).join('')}</div>`;
+     if(items.length===2){
+      const hasArt=items.some(it=>isLearnArtImg(it.src));
+      return `<div class="ed-figs-2${hasArt?' ed-figs-2-art':''}">${items.map(it=>renderLearnFigure(it,false)).join('')}</div>`;
+     }
      if(items.length===1)return renderLearnFigure(items[0],true);
     }
     return '';
@@ -419,14 +439,16 @@ function renderLearnView(scope,learnDoc,legacyDoc,chId=''){
    const relPlaces=(sec.places||[]).map(pid=>by[pid]).filter(Boolean);
    const relHtml=relPlaces.length?`<div class="ed-rel"><span class="sm sub">지도에서 관련 장소 보기</span><div class="ed-rel-ls">${relPlaces.map(p=>`<a class="ed-rel-chip" href="#map/${esc(p.id)}">${p.photos?.[0]?`<img src="${esc(p.photos[0])}" alt="">`:''}<b>${esc(p.name.split('(')[0])}</b></a>`).join('')}</div></div>`:'';
    const srcHtml=sec.sources?.length?`<details class="ed-src"><summary>출처 (${sec.sources.length})</summary><ul>${sec.sources.map(s=>`<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a></li>`).join('')}</ul></details>`:'';
-   return `<section class="ed-sec" id="sec-${esc(sec.id)}"><div class="ed-sec-hd"><span class="ed-sec-no num">${esc(sec.id)}</span><h3>${esc(sec.title)}</h3></div><div class="ed-prose">${blocksHtml}</div>${detHtml}${relHtml}${srcHtml}</section>`;
+   return `<section class="ed-sec" id="sec-${esc(sec.id)}"><div class="ed-sec-hd">${isZero?'':`<span class="ed-sec-no num">${esc(sec.id)}</span>`}<h3>${esc(sec.title)}</h3></div><div class="ed-prose">${blocksHtml}</div>${detHtml}${relHtml}${srcHtml}</section>`;
   }).join('');
   const prevCh=chIdx>0?chs[chIdx-1]:null;
   const nextCh=chIdx<chs.length-1?chs[chIdx+1]:null;
-  const nextBridge=!nextCh?(scope==='country'?`<a class="ed-pg-btn ed-pg-next" href="#info/city"><span>다음 탭</span><b>${esc(NAME)} 이해하기 →</b></a>`:`<a class="ed-pg-btn ed-pg-next" href="#info/food"><span>다음 탭</span><b>음식 보기 →</b></a>`):`<a class="ed-pg-btn ed-pg-next" href="#info/${scope}/${esc(nextCh.id)}"><span>다음 장</span><b>${esc(nextCh.id)}. ${esc(nextCh.shortTitle||nextCh.title)} →</b></a>`;
-  const prevHtml=prevCh?`<a class="ed-pg-btn" href="#info/${scope}/${esc(prevCh.id)}"><span>이전 장</span><b>← ${esc(prevCh.id)}. ${esc(prevCh.shortTitle||prevCh.title)}</b></a>`:'<span></span>';
+  const chTitleForPager=c=>c.id==='0'?esc(c.shortTitle||c.title||'한눈에'):`${esc(c.id)}. ${esc(c.shortTitle||c.title)}`;
+  const nextBridge=!nextCh?(scope==='country'?`<a class="ed-pg-btn ed-pg-next" href="#info/city"><span>다음 탭</span><b>${esc(NAME)} 이해하기 →</b></a>`:`<a class="ed-pg-btn ed-pg-next" href="#info/food"><span>다음 탭</span><b>음식 보기 →</b></a>`):`<a class="ed-pg-btn ed-pg-next" href="#info/${scope}/${esc(nextCh.id)}"><span>다음 장</span><b>${chTitleForPager(nextCh)} →</b></a>`;
+  const prevHtml=prevCh?`<a class="ed-pg-btn" href="#info/${scope}/${esc(prevCh.id)}"><span>이전 장</span><b>← ${chTitleForPager(prevCh)}</b></a>`:'<span></span>';
   const pager=`<nav class="ed-pager" aria-label="장 이동">${prevHtml}${nextBridge}</nav>`;
-  return `${hero}<div class="wrap ed-wrap">${chBar}${leadHtml}${crumbHtml}<header class="ed-ch-hd"><span class="ed-ch-eyebrow num">제${esc(ch.id)}장</span><${chTag}>${esc(ch.title)}</${chTag}>${ch.line?`<p class="ed-ch-line">${learnInlineHtml(ch.line)}</p>`:''}</header><div class="ed-secs">${secsHtml}</div>${pager}</div>`;
+  const eyebrow=isZero?`<span class="ed-ch-eyebrow">한눈에</span>`:`<span class="ed-ch-eyebrow num">제${esc(ch.id)}장</span>`;
+  return `${hero}<div class="wrap ed-wrap">${chBar}${leadHtml}${crumbHtml}<header class="ed-ch-hd">${eyebrow}<${chTag}>${esc(ch.title)}</${chTag}>${ch.line?`<p class="ed-ch-line">${learnInlineHtml(ch.line)}</p>`:''}</header><div class="ed-secs">${secsHtml}</div>${pager}</div>`;
  }
  if(legacyDoc){
   const title=scope==='country'?`${legacyDoc.name} 이해하기`:`${legacyDoc.name} 이해하기`;
@@ -752,7 +774,7 @@ function side(){const s=$('.sd');
    const noIm=!p.photos.length,dl=eatDishLine(p);
    return `<div class="cd eat-cd${noIm?' no-im':''}" data-hov="${p.id}">${noIm?'':`<button class="im" data-open="${p.id}" aria-label="${esc(p.name)} 자세히">${pic(p)}</button>`}<button class="bd" data-open="${p.id}"><b>${esc(p.name)}</b>${localSub(p)}<span class="sm num sub">${esc(dl)}${myDist}</span></button><div class="cd-r">${gmapLink(p)}${addBtn(p.id)}</div></div>`;
   }
-  if(k==='see')return `<div class="cd" data-hov="${p.id}"><button class="im" data-open="${p.id}" aria-label="${esc(p.name)} 자세히">${pic(p)}</button><button class="bd" data-open="${p.id}"><b>${esc(p.name)}</b>${localSub(p)}${priceOf(p)?`<span class="px num">${esc(priceOf(p))} ${inWon(p)}</span>`:''}<span class="sm num sub">${shut?'<b class="bad">'+esc(hourText(p,wd(Y.d),true))+'</b>':esc(hourText(p,wd(Y.d),true))}${myDist}</span><span class="w sub">${esc(p.why)}</span></button>${addBtn(p.id)}</div>`;
+  if(k==='see')return `<div class="cd" data-hov="${p.id}"><button class="im" data-open="${p.id}" aria-label="${esc(p.name)} 자세히">${pic(p)}</button><button class="bd" data-open="${p.id}"><b>${esc(p.name)}</b>${localSub(p)}${priceOf(p)?`<span class="px num">${esc(priceOf(p))} ${inWon(p)}</span>`:''}<span class="sm num sub">${shut?'<b class="bad">'+esc(hourText(p,wd(Y.d),true))+'</b>':esc(hourText(p,wd(Y.d),true))}${myDist}</span><span class="w sub">${esc(TripLogic.stripHl(p.why))}</span></button>${addBtn(p.id)}</div>`;
   const title=placeTitle(p);
   const sub=k==='rent'?[p.deposit&&'보증금 '+p.deposit,p.minAge&&p.minAge+'세부터',rating(p)[0]]:[p.kind,p.hours];
   const right=k==='rent'?`<div class="cd-r"><span class="sm sub num">${d}</span>${addBtn(p.id)}</div>`:`<span class="sm sub num">${d}</span>`;
@@ -997,7 +1019,7 @@ function ensureImgModal(){
 function openImgModal(src,cap=''){
  if(!src)return;
  const el=ensureImgModal();
- el.innerHTML=`<div class="imbox" role="dialog" aria-modal="true" aria-label="${esc(cap||'사진 크게 보기')}"><button type="button" class="img-x" data-img-close aria-label="닫기">✕</button><img src="${esc(src)}" alt="${esc(cap||'')}">${cap?`<p class="imcap">${esc(cap)}</p>`:''}</div>`;
+ el.innerHTML=`<button type="button" class="img-x" data-img-close aria-label="닫기">✕</button><div class="imbox" role="dialog" aria-modal="true" aria-label="${esc(cap||'사진 크게 보기')}"><img src="${esc(src)}" alt="${esc(cap||'')}">${cap?`<p class="imcap">${esc(cap)}</p>`:''}</div>`;
  el.hidden=false;
  cityOverlay.push('img');
  el.querySelector('.img-x')?.focus();
