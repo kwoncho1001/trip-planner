@@ -1,7 +1,17 @@
 // 전체 여행: 도시 고르기, 순서, 박 수, 도시 사이 이동. 도시 안 일정은 도시 화면에서 짜고 여기에는 금액만 올라온다.
-$('#top').innerHTML='<a class="city" href="index.html">전체 여행</a><span class="sub num hd2"></span><button type="button" id="sync-btn" class="btn sync-btn">기기 연결</button><button type="button" class="btn main pk-open" data-open-picker>도시 고르기</button><button type="button" class="theme-btn" aria-label="다크 모드로 전환" aria-pressed="false"></button>';
+const isB1Phone=()=>innerWidth<768;
+$('#top').innerHTML='<div class="brand-pill"><a class="city" href="index.html">전체 여행</a><span class="brand-sep" aria-hidden="true"></span><span class="sub num hd2"></span></div><div class="top-actions"><button type="button" id="sync-btn" class="btn sync-btn">기기 연결</button><button type="button" class="btn main pk-open" data-open-picker>도시 고르기</button><button type="button" class="theme-btn" aria-label="다크 모드로 전환" aria-pressed="false"></button></div>';
 window.TripTheme?.mountToggle?.($('#top .theme-btn'));
 $('#trip').hidden=false;document.body.classList.add('tr');
+function syncTripChrome(){
+ const pk=$('#top .pk-open');
+ if(pk){
+  if(isB1Phone())pk.removeAttribute('data-open-picker');
+  else pk.setAttribute('data-open-picker','');
+ }
+ const topEl=$('#top');
+ if(topEl)topEl.classList.toggle('is-stuck',isB1Phone()&&scrollY>300);
+}
 
 const nm=c=>c==='family'?T.family.name:c==='home'?'한국':(T.cities[c]?.name||c);
 const shortNm=c=>nm(c).split('·')[0];
@@ -12,7 +22,8 @@ const ALL_CITIES=Object.values(T.cities);
 const COUNTRIES=[...new Set(ALL_CITIES.map(c=>c.country).filter(Boolean))];
 const MAJOR=new Set(['대도시','중소도시']);
 
-$('#trip').innerHTML='<div class="slim-sum num" aria-live="polite" hidden></div><div class="mw"><div class="mp map"></div><button type="button" class="pane-tog r" data-fold="r"></button></div><section class="tl" aria-label="여행 일정"></section><aside class="picker" aria-label="도시 고르기" hidden></aside><aside class="reorder" aria-label="순서·박 수" hidden></aside>';
+$('#trip').innerHTML='<div class="slim-sum num" aria-live="polite" hidden></div><div class="mw"><div class="mp map"></div><div class="map-scrim-top" aria-hidden="true"></div><button type="button" class="pane-tog r" data-fold="r"></button></div><section class="tl b1-sheet" aria-label="여행 일정"></section><nav class="thumb-dock" aria-label="전체 여행 주요 조작"><button type="button" class="dock-btn-secondary" data-open-reorder><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h8"/></svg><span>순서·박 수</span></button><button type="button" class="dock-btn-primary flex-1" data-open-picker><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg><span>도시 고르기</span></button></nav><aside class="picker" aria-label="도시 고르기" hidden></aside><aside class="reorder" aria-label="순서·박 수" hidden></aside>';
+syncTripChrome();
 const m=createMap($('.mp'),{zoomControl:false}).setView([12,103],5);
 m.attributionControl.setPrefix('');
 tiles(m,{overview:true});
@@ -160,14 +171,15 @@ function legCard(r,i,toId){
  const acts=`<div class="leg-acts">${nightBtn}${gapBtn}</div>`;
  if(!l){
   const parts=[fromPt&&toPt?`직선 약 ${Math.round(km(fromPt,toPt)).toLocaleString()}km`:'',mv?'이동하며 1박':''].filter(Boolean);
-  const d=parts.length?`<span class="sub sm num">${parts.join(' · ')}</span>`:'';
-  return `<div class="leg" id="${legId}"><i></i><div>${d}${acts}</div></div>`;
+  const d=parts.length?`<span class="sub sm num leg-desc">${parts.join(' · ')}</span>`:'';
+  const missHead=`<div class="leg-head b1-mob-only"><span class="leg-how">${toId==='home'?'귀국편 미정':'이동편 미정'}</span><b class="leg-mcost is-miss">값 없음</b></div>`;
+  return `<div class="leg" id="${legId}"><i></i><div class="leg-body">${missHead}${d}${acts}</div></div>`;
  }
  const flt=isFlight(l)&&!/비행기/.test(l.how)?' <span class="flt">비행기</span>':'';
  const head=r.legs.length>1
   ?`<select data-leg="${i}" aria-label="이동편 고르기">${r.legs.map((x,n)=>`<option value="${n}" ${n===r.legIdx?'selected':''}>${esc(x.how)}${isFlight(x)&&!/비행기/.test(x.how)?' (비행기)':''}</option>`).join('')}</select>${flt}`
   :`<b>${esc(l.how)}${flt}</b>`;
- return `<div class="leg" id="${legId}"><i></i><div>${head}<span class="sub sm num">${[l.time,l.text].filter(Boolean).map(esc).join(' · ')}${mv?' · 이동하며 1박':''}${l.src?` · <a href="${l.src}" target="_blank" rel="noopener">출처</a>`:''}</span>${acts}</div><b class="num">${l?.krw?won(l.krw):'값 없음'}</b></div>`;
+ return `<div class="leg" id="${legId}"><i></i><div class="leg-body"><div class="leg-head">${head}<b class="leg-mcost num${l?.krw?'':' is-miss'}">${l?.krw?won(l.krw):'값 없음'}</b></div><span class="sub sm num leg-desc">${[l.time,l.text].filter(Boolean).map(esc).join(' · ')}${mv?' · 이동하며 1박':''}${l.src?` · <a href="${l.src}" target="_blank" rel="noopener">출처</a>`:''}</span>${acts}</div><b class="leg-dcost num">${l?.krw?won(l.krw):'값 없음'}</b></div>`;
 }
 
 /* H. 달력 바: 번호 속성 부여 후 폭에 안 맞으면 번호만 표시 */
@@ -199,9 +211,14 @@ function bar(t){
  return `<div class="bar" style="--n:${N}" aria-label="${N+1}일 달력">${b.join('')}</div><div class="wk num">${wk.join('')}</div>`;
 }
 function fitBarLabels(){
+ const mob=isB1Phone();
  for(const a of $$('.bar a:not(.dt-bar):not(.mv-bar)')){
   const sp=a.querySelector('span');
   if(!sp)continue;
+  if(mob){
+   sp.textContent=a.dataset.num||'';
+   continue;
+  }
   sp.textContent=a.dataset.nm||'';
   if(sp.scrollWidth>a.clientWidth-6){
    sp.textContent=a.dataset.num||'';
@@ -250,9 +267,10 @@ function slimSummaryText(t,st){
  return `<span><b>${costPart}</b> · ${leftPart}</span><span class="slim-n">${segPart}</span>`;
 }
 function updateSlimBar(){
+ syncTripChrome();
  const el=$('.slim-sum');
  if(!el)return;
- if(!phone()||pickerOpen||reorderOpen){el.hidden=true;return}
+ if(isB1Phone()||!phone()||pickerOpen||reorderOpen){el.hidden=true;return}
  const sumEl=$('.sum2');
  if(!sumEl){el.hidden=true;return}
  const topH=parseFloat(getComputedStyle(document.body).getPropertyValue('--h'))||56;
@@ -265,15 +283,22 @@ function draw(){
  lastTimeline=t;
  const st=summaryStats(t);
  const {city,move,all,over,missing}=st;
+ const chevSvg='<svg class="b1-chev" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>';
+ const lockSvg='<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
  const rows=t.stops.map((r,i)=>{
   const c=r.s.c,cid=cardIdOf(i);
-  if(c==='family')return legCard(r,i,c)+`<article class="tc fam" id="${cid}"><div class="tb"><h2>${esc(T.family.name)}</h2><p class="num">${mdw(FAM[0])} ~ ${mdw(FAM[1])}, ${FAM[1]-FAM[0]}박 · 날짜 고정</p><p class="sub sm">${esc(T.family.note)}${r.due!==null&&r.due>FAM[0]?`</p><p class="bad sm">앞 일정대로면 ${mdw(r.due)}에 도착합니다. ${r.due-FAM[0]}박을 줄여야 합니다.`:''}</p></div></article>`;
+  if(c==='family')return legCard(r,i,c)+`<article class="tc fam" id="${cid}"><div class="tb"><div class="fam-top b1-mob-only"><span class="fam-badge">${lockSvg}<span class="num">${i+1} · 날짜 고정</span></span><span class="fam-nights num">${FAM[1]-FAM[0]}박</span></div><h2>${esc(T.family.name)}</h2><p class="num fam-desk-sub">${mdw(FAM[0])} ~ ${mdw(FAM[1])}, ${FAM[1]-FAM[0]}박 · 날짜 고정</p><p class="sub sm fam-desk-sub">${esc(T.family.note)}${r.due!==null&&r.due>FAM[0]?`</p><p class="bad sm">앞 일정대로면 ${mdw(r.due)}에 도착합니다. ${r.due-FAM[0]}박을 줄여야 합니다.`:''}</p><p class="fam-mob-sub num b1-mob-only">${mdw(FAM[0])} ~ ${mdw(FAM[1])} · ${esc(T.family.note)}</p></div></article>`;
   const C=T.cities[c],k=cost(c,r.s.n),n=r.s.n,vt=visitTag(S.stops,i);
   const D=C.data,cnt=k?.placed||0,img=D?.cover||C.photos?.[0],cityHref=vt?`index.html?c=${c}&stop=${i}#map`:`index.html?c=${c}#map`;
   const dateTxt=r.arrive===null?'앞 도시 박 수 미정':n===null?`${mdw(r.arrive)} 도착`:n===0?`${mdw(r.arrive)} 당일`:`${mdw(r.arrive)}~${mdw(r.leave)}`;
-  return legCard(r,i,c)+`<article class="tc" id="${cid}">${img?(D?`<a class="im" href="${cityHref}" aria-label="${esc(C.name)} 일정 짜기"><img src="${img}" alt="${esc(C.name)}"></a>`:`<div class="im"><img src="${img}" alt="${esc(C.name)}"></div>`):''}<div class="tb"><div class="th"><div class="tc-hd"><h2>${esc(C.name)}${vt?` <span class="vt-tag">${esc(vt)}</span>`:''}</h2><span class="tc-dt num ${r.arrive===null?'sub':''}">${dateTxt}</span></div><span class="mv"><button type="button" data-mv="${i}" data-by="-1" aria-label="${esc(C.name)} 앞으로" ${i?'':'disabled'}>↑</button><button type="button" data-mv="${i}" data-by="1" aria-label="${esc(C.name)} 뒤로" ${i<t.stops.length-1?'':'disabled'}>↓</button><button type="button" data-rm="${i}" aria-label="${esc(C.name)} 빼기">✕</button></span></div>
+  const mobDateTxt=r.arrive===null?'앞 도시 박 수 미정':n===null?`${mdw(r.arrive)} 도착`:n===0?`${mdw(r.arrive)} 당일`:`${mdw(r.arrive)} ~ ${mdw(r.leave)}`;
+  const mobSub=[mobDateTxt,C.country].filter(Boolean).join(' · ');
+  const mobPrice=k?(n>0?`<b>약 ${won(k.sum)}</b><small>하루 ${won(k.sum/n)}</small>`:n===0?`<b>${k.sum?`약 ${won(k.sum)}`:'숙소 없음'}</b><small>당일치기</small>`:`<b>하루 약 ${won(k.perDay)}</b><small>1일 어림</small>`):'';
+  const mediaOverlay=`<div class="stop-media-scrim" aria-hidden="true"></div><span class="stop-num-badge num" aria-hidden="true">${i+1}</span><div class="stop-media-info"><div class="stop-title-wrap"><strong class="stop-m-title">${esc(C.name)}${vt?` <span class="vt-tag">${esc(vt)}</span>`:''}</strong><p class="num">${esc(mobSub)}</p></div>${mobPrice?`<div class="stop-media-price num">${mobPrice}</div>`:''}</div>`;
+  const mediaHtml=img?(D?`<a class="im" href="${cityHref}" aria-label="${esc(C.name)} 일정 짜기"><img src="${img}" alt="${esc(C.name)}">${mediaOverlay}</a>`:`<div class="im"><img src="${img}" alt="${esc(C.name)}">${mediaOverlay}</div>`):(D?`<a class="im no-photo" href="${cityHref}" aria-label="${esc(C.name)} 일정 짜기">${mediaOverlay}</a>`:`<div class="im no-photo">${mediaOverlay}</div>`);
+  return legCard(r,i,c)+`<article class="tc" id="${cid}">${mediaHtml}<div class="tb"><div class="th"><div class="tc-hd"><h2>${esc(C.name)}${vt?` <span class="vt-tag">${esc(vt)}</span>`:''}</h2><span class="tc-dt num ${r.arrive===null?'sub':''}">${dateTxt}</span></div><span class="mv"><button type="button" data-mv="${i}" data-by="-1" aria-label="${esc(C.name)} 앞으로" ${i?'':'disabled'}>↑</button><button type="button" data-mv="${i}" data-by="1" aria-label="${esc(C.name)} 뒤로" ${i<t.stops.length-1?'':'disabled'}>↓</button><button type="button" data-rm="${i}" aria-label="${esc(C.name)} 빼기">✕</button></span></div>
    <div class="nt2"><div class="tc-step"><button type="button" data-n="${i}" data-by="-1" aria-label="${esc(C.name)} 하루 줄이기" ${n===null?'disabled':''}>−</button><output class="num">${n===null?'며칠?':n===0?'0박':n+'박'}</output><button type="button" data-n="${i}" data-by="1" aria-label="${esc(C.name)} 하루 늘리기">+</button></div><button type="button" class="dt-tog ${n===0?'on':''}" data-dt="${i}" aria-pressed="${n===0}">당일치기</button></div>
-   ${k?`<div class="ct"><p class="tc-cost num">${n>0?`<b class="big">약 ${won(k.sum)}</b><span class="sub">하루 ${won(k.sum/n)}</span>`:n===0?`<b class="big">${k.sum?`약 ${won(k.sum)}`:'숙소 없음'}</b><span class="sub">당일치기</span>`:`<b class="big">하루 약 ${won(k.perDay)}</b><span class="sub">숙소·식비·오토바이</span>`}</p><a class="btn ${n!==null?'main':''}" href="${cityHref}">${cnt?`일정 · ${cnt}곳`:'일정 짜기'}</a></div>${n!==null?`<details ${open.has(cid)?'open':''} data-c="${cid}"><summary>금액 내역</summary>${costRows(k)}</details>`:''}`:'<p class="sub sm">생활비 정보 없음</p>'}</div></article>`;
+   ${k?`<div class="ct"><p class="tc-cost num">${n>0?`<b class="big">약 ${won(k.sum)}</b><span class="sub">하루 ${won(k.sum/n)}</span>`:n===0?`<b class="big">${k.sum?`약 ${won(k.sum)}`:'숙소 없음'}</b><span class="sub">당일치기</span>`:`<b class="big">하루 약 ${won(k.perDay)}</b><span class="sub">숙소·식비·오토바이</span>`}</p><a class="btn ${n!==null?'main':''} ${cnt?'is-planned':''}" href="${cityHref}"><span>${cnt?`일정 · ${cnt}곳`:'일정 짜기'}</span>${chevSvg}</a></div>${n!==null?`<details ${open.has(cid)?'open':''} data-c="${cid}"><summary>금액 내역<span class="b1-mob-only"> 보기</span></summary>${costRows(k)}</details>`:''}`:'<p class="sub sm">생활비 정보 없음</p>'}</div></article>`;
  }).join('');
  const un=S.stops.filter(s=>s.c!=='family'&&s.n===null&&T.cities[s.c]?.data);
  const hasMiss=missing.length>0;
@@ -284,12 +309,14 @@ function draw(){
  const missListHtml=hasMiss&&missExpanded?`<ul class="miss-ls">${missing.map(it=>`<li><button type="button" class="miss-btn" data-jump="${esc(it.targetId)}"><span class="miss-lb">${esc(it.label)}</span>${it.altText?`<span class="sub sm num">${esc(it.altText)}</span>`:'<span class="miss-go" aria-hidden="true">↗</span>'}</button></li>`).join('')}</ul>`:'';
  const movePct=Math.min(100,move/T.budget*100);
  const cityPct=Math.min(100-movePct,city/T.budget*100);
+ const usedPct=Math.round(all/T.budget*100);
+ const segGridHtml=`<div class="seg-grid num b1-mob-only${t.segs.length===1?' is-single':''}">${t.segs.map((s,i)=>`<div class="seg-box"><div class="seg-box-hd"><b>${t.segs.length>1?name[i]:'전체'}</b><span>${md(s.from)}–${md(s.to)}</span></div><div class="seg-box-val${s.left<0?' bad':''}">${s.left<0?`${-s.left}박 넘침`:s.left?`${s.left}박 남음`:'딱 맞음'}</div><div class="seg-box-sub">잘 밤 ${s.to-s.from-s.move}${s.move?` (이동 ${s.move}박 뺌)`:''}</div></div>`).join('')}</div>`;
 
  $('.hd2').textContent=`${md(START)}~${md(END)}`;
- $('.tl').innerHTML=`<div class="sum2"><div class="sum-top"><div class="sum-main num"><b class="big2">${headCost}</b><span class="bud-line">${budgetLine}</span></div><button type="button" class="btn sum-ro" data-open-reorder>순서·박 수</button></div><div class="pg" aria-hidden="true"><i style="width:${movePct}%"></i><i class="b" style="width:${cityPct}%"></i></div><div class="sum-meta num"><span class="sum-split"><span><i class="dot-c" aria-hidden="true"></i>도시 <b>${city?won(city):'미정'}</b></span><span><i class="dot-m" aria-hidden="true"></i>이동 <b>${won(move)}</b></span></span>${hasMiss?`<button type="button" class="miss-tog" data-miss-tog aria-expanded="${missExpanded}">빠진 값 ${missing.length}개<i class="chev" aria-hidden="true"></i></button>`:''}</div>${missListHtml}${un.length?`<p class="sum-un sm sub">박 수 미정 · ${un.map(s=>nm(s.c)).join(', ')}</p>`:''}</div>
- ${bar(t)}<div class="sg">${t.segs.map((s,i)=>`<p class="num"><b>${t.segs.length>1?name[i]:'전체'}</b> ${md(s.from)}~${md(s.to)} · 잘 수 있는 밤 ${s.to-s.from-s.move}${s.move?` (이동 중 ${s.move}박은 뺌)`:''} · ${s.left<0?`<b class="bad">${-s.left}박 넘침</b>`:s.left?`<b>${s.left}박 남음</b>`:'<b>딱 맞음</b>'}</p>`).join('')}</div>
- <p class="hm">${mdw(START)} 한국 출발</p>${rows}${legCard({...t.home},'home','home')}<p class="hm">${mdw(END)} 한국 도착${t.home.arrive!==null&&t.home.arrive>END?` <span class="bad sm num">지금 일정대로면 ${mdw(t.home.arrive)}</span>`:''}</p>
- <div class="ad"><button type="button" class="btn main" data-open-picker>도시 고르기</button></div><p class="sub sm">금액은 1명 기준 어림입니다. 여행자 보험, 비자, 통신, 기름값, ATM 수수료, 선물은 들어 있지 않습니다.</p>`;
+ $('.tl').innerHTML=`<div class="sheet-handle" aria-hidden="true"></div><div class="sum2"><div class="sum-top"><div class="sum-main num"><p class="budget-kicker b1-mob-only">${won(T.budget)} 예산 · 1명 기준 어림</p><b class="big2">${headCost}</b><span class="bud-line">${budgetLine}</span></div><button type="button" class="btn sum-ro" data-open-reorder>순서·박 수</button>${hasMiss?`<button type="button" class="miss-tog b1-mob-only" data-miss-tog aria-expanded="${missExpanded}">빠진 값 ${missing.length}개<i class="chev" aria-hidden="true"></i></button>`:''}</div><div class="pg" aria-hidden="true"><i style="width:${movePct}%"></i><i class="b" style="width:${cityPct}%"></i></div><div class="sum-meta num"><span class="sum-split"><span><i class="dot-c" aria-hidden="true"></i>도시 <b>${city?won(city):'미정'}</b></span><span><i class="dot-m" aria-hidden="true"></i>이동 <b>${won(move)}</b></span></span>${hasMiss?`<button type="button" class="miss-tog b1-desk-only" data-miss-tog aria-expanded="${missExpanded}">빠진 값 ${missing.length}개<i class="chev" aria-hidden="true"></i></button>`:''}<span class="budget-pct b1-mob-only">${usedPct}% 사용</span></div>${missListHtml}${un.length?`<p class="sum-un sm sub">박 수 미정 · ${un.map(s=>nm(s.c)).join(', ')}</p>`:''}</div>
+ ${bar(t)}<div class="sg">${t.segs.map((s,i)=>`<p class="num sg-desk"><b>${t.segs.length>1?name[i]:'전체'}</b> ${md(s.from)}~${md(s.to)} · 잘 수 있는 밤 ${s.to-s.from-s.move}${s.move?` (이동 중 ${s.move}박은 뺌)`:''} · ${s.left<0?`<b class="bad">${-s.left}박 넘침</b>`:s.left?`<b>${s.left}박 남음</b>`:'<b>딱 맞음</b>'}</p>`).join('')}${segGridHtml}</div>
+ <p class="hm num"><span class="anchor-dot" aria-hidden="true"></span><span>${mdw(START)} 한국 출발</span></p>${rows}${legCard({...t.home},'home','home')}<p class="hm num"><span class="anchor-dot" aria-hidden="true"></span><span>${mdw(END)} 한국 도착${t.home.arrive!==null&&t.home.arrive>END?` <span class="bad sm num">지금 일정대로면 ${mdw(t.home.arrive)}</span>`:''}</span></p>
+ <div class="ad"><button type="button" class="btn main pk-open">도시 고르기</button></div><p class="sub sm trip-footnote">금액은 1명 기준 어림입니다. 여행자 보험, 비자, 통신, 기름값, ATM 수수료, 선물은 들어 있지 않습니다.</p>`;
 
  $('.slim-sum').innerHTML=slimSummaryText(t,st);
  fitBarLabels();
@@ -312,14 +339,17 @@ function drawMapLayers(){
  window.TransitMap?.drawRail?.(m,gRail);
  gRoute.clearLayers();
  const pts=t.stops.map(r=>[pt(r.s.c).lat,pt(r.s.c).lng]);
+ const mob=isB1Phone();
  if(pts.length>1){
   const dark=Boolean(window.TripTheme?.isDark?.());
-  L.polyline(pts,{color:dark?'#0b0c0d':'#fff',weight:7,opacity:.85,interactive:false}).addTo(gRoute);
-  L.polyline(pts,{color:dark?'#34d399':'#0b6e4f',weight:4,dashArray:'2 9',interactive:false}).addTo(gRoute);
+  L.polyline(pts,{color:dark?'#0b0c0d':'#fff',weight:7,opacity:.9,interactive:false}).addTo(gRoute);
+  L.polyline(pts,{color:dark?'#34d399':'#0b6e4f',weight:3.8,dashArray:mob?'6 7':'2 9',interactive:false}).addTo(gRoute);
  }
  const put=[];
  const sz=m.getSize(),mapSize={w:sz.x,h:sz.y};
- const avoidBoxes=[[sz.x-32,sz.y-56,64,112],[65,sz.y-46,120,48]];
+ const avoidBoxes=mob
+  ?[[sz.x/2,36,sz.x,72],[sz.x-36,sz.y-126,68,196],[sz.x/2,sz.y-18,sz.x,38]]
+  :[[sz.x-32,sz.y-56,64,112],[65,sz.y-46,120,48]];
  const ptsPx=t.stops.map((r,i)=>m.latLngToContainerPoint(pts[i]));
  const dotBoxes=ptsPx.map(q=>[q.x,q.y,30,30]);
  t.stops.forEach((r,i)=>{
@@ -368,7 +398,7 @@ function drawMapLayers(){
    zIndexOffset:c.data?300:c.kind==='대도시'?200:100,
    icon:L.divIcon({className:'cdm',iconSize:[12,12],html:`<i class="${c.data?'ok':''}"></i>${showLabel?`<span>${esc(c.name)}</span>`:''}`})
   }).addTo(gCand);
-  mk.on('click',()=>openMapPopup(m,[c.lat,c.lng],popupHtml(c),{maxWidth:270,className:'cp-wrap',autoPanPaddingTopLeft:[8,8],autoPanPaddingBottomRight:[56,24]}));
+  mk.on('click',()=>openMapPopup(m,[c.lat,c.lng],popupHtml(c),{maxWidth:270,className:'cp-wrap',autoPanPaddingTopLeft:mob?[10,68]:[8,8],autoPanPaddingBottomRight:mob?[64,48]:[56,24]}));
  }
  window.TransitMap?.drawStops?.(m,gStops,window.TRANSIT?.stops,{put,dotBoxes:allDotBoxes,showBusMinZoom:7,nameMinZoom:11});
 }
@@ -536,7 +566,7 @@ function drawReorderPanel(dragIdx=-1){
    <button type="button" class="ro-h" data-ro-h="${i}" aria-label="${esc(nm(c))} 순서 옮기기 (위아래 화살표나 끌기)">⋮⋮</button>
    <em class="ro-num num">${i+1}</em>
    <div class="ro-info"><b>${esc(nm(c))}${vt?` <span class="vt-tag">${esc(vt)}</span>`:''}</b><span class="sub sm num">${esc(dateStr)}</span></div>
-   ${fam?'<span class="ro-fix sub sm">고정</span>':`<div class="ro-nt"><button type="button" data-ro-n="${i}" data-by="-1" aria-label="${esc(nm(c))} 하루 줄이기" ${n===null?'disabled':''}>−</button><output class="num">${n===null?'며칠?':n===0?'당일':n+'박'}</output><button type="button" data-ro-n="${i}" data-by="1" aria-label="${esc(nm(c))} 하루 늘리기">+</button></div>`}
+   ${fam?'<span class="ro-fix sub sm">고정</span>':`<div class="ro-nt"><button type="button" data-ro-n="${i}" data-by="-1" aria-label="${esc(nm(c))} 하루 줄이기" ${n===null?'disabled':''}>−</button><output class="num">${n===null?'며칠?':n===0?'당일':n+'박'}</output><button type="button" data-ro-n="${i}" data-by="1" aria-label="${esc(nm(c))} 하루 늘리기">+</button><button type="button" class="ro-rm" data-ro-rm="${i}" aria-label="${esc(nm(c))} 빼기">✕</button></div>`}
   </div>`;
  }).join('');
  ls.scrollTop=prevScroll;
@@ -564,6 +594,8 @@ function syncReorderInPlace(){
   const dateEl=row.querySelector('.ro-info span');
   if(dateEl)dateEl.textContent=fam?`${md(FAM[0])}~${md(FAM[1])} · 고정`:r.arrive===null?'날짜 미정':n===null?`${md(r.arrive)} 도착`:n===0?`${md(r.arrive)} 당일`:`${md(r.arrive)}~${md(r.leave)}`;
   row.querySelectorAll('[data-ro-n]').forEach(b=>{b.dataset.roN=String(i)});
+  const rm=row.querySelector('[data-ro-rm]');
+  if(rm)rm.dataset.roRm=String(i);
  });
 }
 function snapLegPrevs(){return {prevs:new Map(S.stops.map((s,i)=>[s,i?S.stops[i-1].c:'home'])),last:S.stops.at(-1)?.c||'home'}}
@@ -660,6 +692,8 @@ $('.reorder').addEventListener('keydown',e=>{
  $(`.reorder [data-ro-h="${j}"]`)?.focus({preventScroll:true});
 });
 $('.reorder').addEventListener('click',e=>{
+ const rb=e.target.closest('[data-ro-rm]');
+ if(rb){removeCityAt(+rb.dataset.roRm);return}
  const nb=e.target.closest('[data-ro-n]');
  if(!nb)return;
  const i=+nb.dataset.roN,by=+nb.dataset.by;
@@ -672,7 +706,16 @@ $('.reorder').addEventListener('click',e=>{
 
 const again=()=>{save();const s=$('.tl').scrollTop,y=scrollY;const p=draw();$('.tl').scrollTop=s;scrollTo(0,y);return p};
 const SEA_BOUNDS=[[1,97],[21,110]];
-const fit=(p,anim=true)=>p.length<2?m.fitBounds(SEA_BOUNDS,{padding:[20,20],animate:anim}):m.fitBounds(L.latLngBounds(p).pad(.08),{maxZoom:7,paddingTopLeft:[24,28],paddingBottomRight:[24,44],animate:anim});
+const fit=(p,anim=true)=>{
+ if(p.length<2)return m.fitBounds(SEA_BOUNDS,{padding:[20,20],animate:anim});
+ const mob=isB1Phone();
+ return m.fitBounds(L.latLngBounds(p).pad(mob?.12:.08),{
+  maxZoom:7,
+  paddingTopLeft:mob?[28,74]:[24,28],
+  paddingBottomRight:mob?[64,58]:[24,44],
+  animate:anim
+ });
+};
 fit(draw(),false);
 window.TripSync?.init?.({
  onRedraw:()=>{const s=$('.tl').scrollTop;draw();$('.tl').scrollTop=s},
@@ -684,7 +727,7 @@ window.addEventListener('resize',()=>{fitBarLabels();updateSlimBar()});
 
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-fold="r"]')){setTripFold(!getFold('tripR'));return}
- const openBtn=e.target.closest('[data-open-picker]');
+ const openBtn=e.target.closest('[data-open-picker], .pk-open');
  if(openBtn){openPicker(null,openBtn);return}
  const roBtn=e.target.closest('[data-open-reorder]');
  if(roBtn){openReorder(roBtn);return}
