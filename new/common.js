@@ -140,7 +140,7 @@ function tripComStayUrl(city,arrive,leave){
  return url;
 }
 function kindOf(p){return GROUP_KEY[p?.group]||KIND_MAP[p?.kind]||'etc'}
-function canPlanKind(k){return k==='see'||k==='eat'||k==='rent'}
+function canPlanKind(k){return k==='see'||k==='eat'||k==='rent'||k==='etc'}
 function foldText(s){
  return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase();
 }
@@ -642,7 +642,7 @@ function clusterPins(points,radiusPx=36){
  return out;
 }
 function calcCityCost(C,D,p,n,custom,allCities){
- const pl=D.places,rawIds=[...new Set(p.days.flatMap(d=>d.ids))],ids=rawIds.filter(i=>pl[i]),placed=rawIds.filter(i=>pl[i]||String(i).startsWith('rent-')).length,N=n??0,isDayTrip=n===0,base=(custom||[]).find(x=>x.id===p.base)||pl[p.base],defBed=defaultBedPrice(D,C,allCities),bed=base?.krw||defBed.krw;
+ const pl=D.places,rawIds=[...new Set(p.days.flatMap(d=>d.ids))],ids=rawIds.filter(i=>pl[i]),placed=rawIds.filter(Boolean).length,N=n??0,isDayTrip=n===0,base=(custom||[]).find(x=>x.id===p.base)||pl[p.base],defBed=defaultBedPrice(D,C,allCities),bed=base?.krw||defBed.krw;
  const eats=ids.filter(i=>pl[i].k==='eat'),known=eats.filter(i=>pl[i].v),see=ids.filter(i=>pl[i].k==='see'),ps=C.pass,pd=ps?p.days.filter(d=>d.ids.some(i=>pl[i]&&ps.ids.includes(i))).length:0,step=pd?ps.steps.find(s=>s[0]>=pd)||ps.steps.at(-1):null;
  const mealKrw=Number.isFinite(C.mealKrw)?C.mealKrw:0;
  const hasBike=Boolean(C.bike)&&Number.isFinite(C.bikeKrw)&&C.bikeKrw>0;
