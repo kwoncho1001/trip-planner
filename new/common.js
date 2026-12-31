@@ -801,6 +801,68 @@ window.TripTheme={
  }
 };
 
+/* 전체화면 토글: 일반 브라우저 탭에서 Fullscreen API 지원 시 노출 (PWA standalone/미지원 환경에서는 숨김) */
+const FS_ENTER_SVG='<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5V4a.5.5 0 0 1 .5-.5h3.5M12.5 3.5H16a.5.5 0 0 1 .5.5v3.5M16.5 12.5V16a.5.5 0 0 1-.5.5h-3.5M7.5 16.5H4a.5.5 0 0 1-.5-.5v-3.5"/></svg>';
+const FS_EXIT_SVG='<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 3.5V7a.5.5 0 0 1-.5.5H3.5M16.5 7.5H13a.5.5 0 0 1-.5-.5V3.5M12.5 16.5V13a.5.5 0 0 1 .5-.5h3.5M3.5 12.5H7a.5.5 0 0 1 .5.5v3.5"/></svg>';
+const _fsRoot=document.documentElement;
+const _fsReq=()=>_fsRoot.requestFullscreen||_fsRoot.webkitRequestFullscreen;
+const _fsExit=()=>document.exitFullscreen||document.webkitExitFullscreen;
+const _fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement||null;
+const _isStandalone=()=>Boolean(window.navigator?.standalone||(typeof window.matchMedia==='function'&&(window.matchMedia('(display-mode: standalone)').matches||window.matchMedia('(display-mode: fullscreen)').matches)));
+const _fsSupported=()=>Boolean((document.fullscreenEnabled??document.webkitFullscreenEnabled??true)&&typeof _fsReq()==='function'&&!_isStandalone());
+function _syncFsBtns(){
+ const sup=_fsSupported();
+ const active=Boolean(_fsEl());
+ for(const b of document.querySelectorAll('.fs-btn')){
+  b.hidden=!sup;
+  b.setAttribute('aria-pressed',String(active));
+  const label=active?'전체화면 나가기':'전체화면으로 보기';
+  b.setAttribute('aria-label',label);
+  b.title=label;
+  b.innerHTML=active?FS_EXIT_SVG:FS_ENTER_SVG;
+ }
+}
+function _onFsChange(){
+ _syncFsBtns();
+ const refresh=()=>{for(const m of _mapRegistry){try{m.invalidateSize({animate:false})}catch{}}};
+ if(typeof requestAnimationFrame==='function')requestAnimationFrame(refresh);
+ setTimeout(refresh,150);
+}
+document.addEventListener('fullscreenchange',_onFsChange);
+document.addEventListener('webkitfullscreenchange',_onFsChange);
+window.TripFullscreen={
+ isSupported:_fsSupported,
+ isActive:()=>Boolean(_fsEl()),
+ enter(){
+  const req=_fsReq();
+  if(typeof req!=='function')return Promise.resolve();
+  try{
+   const p=req.call(_fsRoot,{navigationUI:'hide'});
+   if(p&&typeof p.catch==='function'){
+    return p.catch(()=>{try{const p2=req.call(_fsRoot);return p2&&typeof p2.catch==='function'?p2.catch(()=>{}):undefined}catch{}});
+   }
+  }catch{
+   try{const p2=req.call(_fsRoot);if(p2&&typeof p2.catch==='function')return p2.catch(()=>{})}catch{}
+  }
+  return Promise.resolve();
+ },
+ exit(){
+  const ex=_fsExit();
+  if(typeof ex!=='function'||!_fsEl())return Promise.resolve();
+  try{
+   const p=ex.call(document);
+   if(p&&typeof p.catch==='function')return p.catch(()=>{});
+  }catch{}
+  return Promise.resolve();
+ },
+ toggle(){return this.isActive()?this.exit():this.enter()},
+ mountToggle(btn){
+  if(!btn)return;
+  _syncFsBtns();
+  btn.addEventListener('click',()=>this.toggle());
+ }
+};
+
 /* 지도 바탕: OpenFreeMap liberty/dark 벡터(한국어 이름표) + Esri 위성 + Esri/CartoDB 래스터 폴백 */
 const MAP_MODE_KEY='trip-drafts-map-mode';
 const getMapMode=()=>{try{return localStorage.getItem(MAP_MODE_KEY)==='sat'?'sat':'map'}catch{return 'map'}};

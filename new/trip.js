@@ -1,6 +1,7 @@
 // 전체 여행: 도시 고르기, 순서, 박 수, 도시 사이 이동. 도시 안 일정은 도시 화면에서 짜고 여기에는 금액만 올라온다.
 const isB1Phone=()=>innerWidth<768;
-$('#top').innerHTML='<div class="brand-pill"><a class="city" href="index.html">전체 여행</a><span class="brand-sep" aria-hidden="true"></span><span class="sub num hd2"></span></div><div class="top-actions"><button type="button" id="sync-btn" class="btn sync-btn">기기 연결</button><button type="button" class="btn main pk-open" data-open-picker>도시 고르기</button><button type="button" class="theme-btn" aria-label="다크 모드로 전환" aria-pressed="false"></button></div>';
+$('#top').innerHTML='<div class="brand-pill"><a class="city" href="index.html">전체 여행</a><span class="brand-sep" aria-hidden="true"></span><span class="sub num hd2"></span></div><div class="top-actions"><button type="button" id="sync-btn" class="btn sync-btn">기기 연결</button><button type="button" class="btn main pk-open" data-open-picker>도시 고르기</button><button type="button" class="fs-btn" aria-label="전체화면으로 보기" aria-pressed="false" hidden></button><button type="button" class="theme-btn" aria-label="다크 모드로 전환" aria-pressed="false"></button></div>';
+window.TripFullscreen?.mountToggle?.($('#top .fs-btn'));
 window.TripTheme?.mountToggle?.($('#top .theme-btn'));
 $('#trip').hidden=false;document.body.classList.add('tr');
 function syncTripChrome(){
