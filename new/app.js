@@ -198,7 +198,9 @@ const detail=function(p){
  const detDockHtml=`<nav class="thumb-dock b1-det-dock b1-use-mob" aria-label="장소 주요 행동">${detDockMain}${dirDock}${p.gmap?`<a class="dock-btn-secondary" target="_blank" rel="noopener" href="${esc(p.gmap)}">${IC_PIN}<span>구글 지도</span></a>`:''}</nav>`;
  const srcs=(p.src||[]).filter(u=>typeof u==='string'&&u.startsWith('http'));
  const srcHtml=srcs.length?`<details class="ed-src pd-src"><summary>출처 (${srcs.length})</summary><ul>${srcs.map(u=>{try{return `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname.replace('www.',''))}</a></li>`}catch{return ''}}).filter(Boolean).join('')}</ul></details>`:'';
- return `<div class="sheet-handle b1-use-mob" aria-hidden="true"></div>${stripHtml}<div class="pd"><header class="pd-hd">${v.sub?`<p class="pd-kicker">${esc(v.sub)}</p>`:''}<h1>${esc(v.title)}</h1>${v.local?`<p class="local sub sm"><span>${esc(v.local)}</span><button type="button" class="cp" data-copy="${esc(v.local)}">복사</button></p>`:''}</header>
+ const detGripHtml=`<div class="b1-det-grip b1-use-mob"><button type="button" class="b1-handle-btn" data-det-sheet-toggle aria-label="지도 크게 보기"><span class="sheet-handle" aria-hidden="true"></span></button></div>`;
+ const detPeekHtml=`<div class="b1-det-peek b1-use-mob"><button type="button" class="b1-handle-btn" data-det-sheet-toggle aria-label="상세 보기"><span class="sheet-handle" aria-hidden="true"></span></button><button type="button" class="b1-peek-bar" data-det-sheet-toggle><strong class="b1-det-peek-title">${esc(v.title)}</strong><span class="b1-peek-cta">상세 보기 ⌃</span></button></div>`;
+ return `${detGripHtml}${detPeekHtml}${stripHtml}<div class="pd"><header class="pd-hd">${v.sub?`<p class="pd-kicker">${esc(v.sub)}</p>`:''}<h1>${esc(v.title)}</h1>${v.local?`<p class="local sub sm"><span>${esc(v.local)}</span><button type="button" class="cp" data-copy="${esc(v.local)}">복사</button></p>`:''}</header>
  ${factStripHtml}${v.price||metaItems.length||v.award?`<div class="pd-facts"><p class="pr num">${v.price?`<b>${esc(v.price)}${v.priceWon?` <small>${esc(v.priceWon)}</small>`:''}</b>`:''}${metaItems.map(m=>`<span${m.warn?' class="pd-warn"':''}>${esc(m.text)}</span>`).join('')}</p>${v.award?`<p class="aw">${esc(v.award)}</p>`:''}</div>`:''}
  <div class="acts${p.custom?' is-custom':''}">${K==='bed'?baseBtn(p.id):plan?dayBtn(p.id):''}${p.custom?`<button type="button" class="btn" data-stay-edit="${p.id}">고치기</button><button type="button" class="btn" data-stay-del="${p.id}">지우기</button>`:''}${hasPin(p)?`<a class="btn" target="_blank" rel="noopener" href="${go2(p)}">길 찾기</a>`:''}${gmapBtn}${K==='eat'?'':web}${K==='eat'?'':(p.phone?`<a class="btn" href="tel:${esc(p.phone.replace(/[^+\d]/g,''))}">전화</a>`:'')}</div>
  <div class="pd-body">${storyBlock}
@@ -642,13 +644,20 @@ function applyMapLarge(pushHist=true,fromPop=false){
   return;
  }
  const c=U?.m.getCenter();
+ for(const n of $$('.sd,.b1-det-dock,.b1-det-peek',el)){n.style.transform='';n.style.opacity=''}
  el.classList.toggle('map-lg',on);
  syncSheetChrome();
  if(pushHist){
   if(on)cityOverlay.push('map-lg');
   else syncOverlayPop(fromPop);
  }
- if(U){U.m.invalidateSize({animate:false});if(!U.sel&&day().ids.length)fitDay();else if(c)U.m.setView(c,U.m.getZoom(),{animate:false});drawPins()}
+ if(U){
+  U.m.invalidateSize({animate:false});
+  if(U.sel&&by[U.sel]&&hasPin(by[U.sel]))U.m.setView([by[U.sel].lat,by[U.sel].lng],Math.max(15,U.m.getZoom()),{animate:false});
+  else if(!U.sel&&day().ids.length)fitDay();
+  else if(c)U.m.setView(c,U.m.getZoom(),{animate:false});
+  drawPins();
+ }
 }
 function setMapLarge(v,fromPop=false){
  mapLarge=Boolean(v);
@@ -681,22 +690,52 @@ function bindSheetGesture(){
  const el=$('#use');if(!el)return;
  let dg=null;
  el.addEventListener('pointerdown',e=>{
-  if(!isB1Phone()||!U||U.sel||pickingStay||e.button>0)return;
-  const grip=e.target.closest('.b1-sheet-grip');
+  if(!isB1Phone()||!U||pickingStay||e.button>0)return;
+  if(U.sel){
+   if(!mapLarge){
+    const grip=e.target.closest('.b1-det-grip');
+    if(!grip)return;
+    const sheet=$('.sd',el);if(!sheet)return;
+    dg={mode:'det-down',pid:e.pointerId,sheet,dock:$('.b1-det-dock',el),startY:e.clientY,lastY:e.clientY,lastT:performance.now(),vy:0,moved:false};
+    try{grip.setPointerCapture(e.pointerId)}catch{}
+   }else{
+    const peek=e.target.closest('.b1-det-peek');
+    if(!peek)return;
+    dg={mode:'det-up',pid:e.pointerId,sheet:peek,startY:e.clientY,lastY:e.clientY,lastT:performance.now(),vy:0,moved:false};
+    try{peek.setPointerCapture(e.pointerId)}catch{}
+   }
+   return;
+  }
+  const grip=e.target.closest('.b1-sheet-grip,.b1-mid-view .sheet-sec-hd');
   if(!grip)return;
   const sheet=grip.closest('.sd,.dy');if(!sheet)return;
   const m=sheetMetrics();
   const curTop=U.sheet==='full'?m.fullTop:U.sheet==='min'?m.minTop:m.midTop;
-  dg={pid:e.pointerId,sheet,startY:e.clientY,lastY:e.clientY,lastT:performance.now(),vy:0,curTop,moved:false,m};
+  dg={mode:'sheet',pid:e.pointerId,sheet,startY:e.clientY,lastY:e.clientY,lastT:performance.now(),vy:0,curTop,moved:false,m};
   try{grip.setPointerCapture(e.pointerId)}catch{}
  });
  el.addEventListener('pointermove',e=>{
   if(!dg||e.pointerId!==dg.pid)return;
   const dy=e.clientY-dg.startY;
   if(!dg.moved&&Math.abs(dy)<6)return;
-  if(!dg.moved){dg.moved=true;$('#use')?.classList.add('is-dragging')}
+  if(!dg.moved){dg.moved=true;$('#use')?.classList.add('is-dragging');if(dg.mode==='det-down')U?.m.invalidateSize({animate:false,pan:false})}
   const now=performance.now(),dt=Math.max(1,now-dg.lastT);
   dg.vy=(e.clientY-dg.lastY)/dt;dg.lastY=e.clientY;dg.lastT=now;
+  if(dg.mode==='det-down'){
+   const pull=Math.max(0,dy);
+   dg.sheet.style.transform=pull?`translate3d(0,${Math.round(pull)}px,0)`:'';
+   if(dg.dock){
+    const p=Math.min(1,pull/160);
+    dg.dock.style.transform=pull?`translate3d(0,${Math.round(p*88)}px,0)`:'';
+    dg.dock.style.opacity=pull?String(Math.max(0,1-p*1.2)):'';
+   }
+   return;
+  }
+  if(dg.mode==='det-up'){
+   const lift=Math.min(0,Math.max(-180,dy));
+   dg.sheet.style.transform=lift?`translate3d(0,${Math.round(lift)}px,0)`:'';
+   return;
+  }
   const clamped=Math.max(dg.m.fullTop,Math.min(dg.m.minTop,dg.curTop+dy));
   dg.sheet.style.height=`${Math.round(innerHeight-clamped)}px`;
  });
@@ -704,8 +743,26 @@ function bindSheetGesture(){
   if(!dg||e.pointerId!==dg.pid)return;
   const d=dg;dg=null;
   $('#use')?.classList.remove('is-dragging');
+  if(d.mode==='det-down'){
+   d.sheet.style.transform='';
+   if(d.dock){d.dock.style.transform='';d.dock.style.opacity=''}
+   if(!d.moved)return;
+   suppressClickUntil=performance.now()+220;
+   const dy=e.clientY-d.startY;
+   if(e.type!=='pointercancel'&&(dy>=64||d.vy>0.35))setMapLarge(true);
+   else U?.m.invalidateSize({animate:false,pan:false});
+   return;
+  }
+  if(d.mode==='det-up'){
+   d.sheet.style.transform='';
+   if(!d.moved)return;
+   suppressClickUntil=performance.now()+220;
+   const dy=e.clientY-d.startY;
+   if(e.type!=='pointercancel'&&(dy<=-48||d.vy<-0.35))setMapLarge(false);
+   return;
+  }
   d.sheet.style.height='';
-  if(!d.moved)return;
+  if(!d.moved||e.type==='pointercancel')return;
   suppressClickUntil=performance.now()+220;
   const cur=Math.max(d.m.fullTop,Math.min(d.m.minTop,d.curTop+(e.clientY-d.startY)));
   let next='mid';
@@ -734,7 +791,7 @@ function use(id){const el=$('#use');if(!U){grow();el.innerHTML=`<aside class="sd
  syncCityBrand();renderCatRibbon();layers();side();plan();syncSheetChrome();syncDockCount();U.m.invalidateSize();
  if(!U.sel&&U.returnTab){const backTab=U.returnTab;U.returnTab=null;if(phone()&&backTab==='d'){setTab('d');const dySc=isB1Phone()?($('.dy .b1-sheet-scroll')||$('.dy')):$('.dy');if(dySc)dySc.scrollTop=U.dyScroll||0}}
  const sig=Y.d+day().ids.join();if(!U.sel&&U.sig!==undefined&&U.sig!==sig)fitDay();U.sig=sig;
- if(U.sel){if(phone())setTab('p');scrollTo(0,0);syncDetailStuck();if(hasPin(by[id])){const target=[by[id].lat,by[id].lng];U.m.setView(target,Math.max(15,U.m.getZoom()),{animate:false});requestAnimationFrame(()=>{U.m.invalidateSize();if(U.sel===id)U.m.setView(target,Math.max(15,U.m.getZoom()),{animate:false})})}}
+ if(U.sel){if(phone())setTab('p');scrollTo(0,0);syncDetailStuck();if(hasPin(by[id])){const target=[by[id].lat,by[id].lng];U.m.setView(target,Math.max(15,U.m.getZoom()),{animate:false});requestAnimationFrame(()=>{U.m.invalidateSize({animate:false});if(U.sel===id)U.m.setView(target,Math.max(15,U.m.getZoom()),{animate:false})})}}
  drawPins()}
 function applyUseFold(){const el=$('#use'),fl=getFold('useL'),fr=getFold('useR');el.classList.toggle('fold-l',fl);el.classList.toggle('fold-r',fr);const bl=$('[data-fold="l"]',el),br=$('[data-fold="r"]',el);if(bl){bl.textContent=fl?'›':'‹';bl.setAttribute('aria-label',fl?'장소 목록 펼치기':'장소 목록 접기');bl.setAttribute('aria-expanded',String(!fl))}if(br){br.textContent=fr?'‹':'›';br.setAttribute('aria-label',fr?'내 하루 펼치기':'내 하루 접기');br.setAttribute('aria-expanded',String(!fr))}U?.m.invalidateSize()}
 function setUseFold(side,v){setFold(side==='l'?'useL':'useR',v);applyUseFold()}
@@ -1222,7 +1279,7 @@ function openDetMoreModal(id,triggerEl=null){
 }
 /* 누르기 */
 const refresh=()=>{save();syncBtns();if(U){plan();drawPins();if(!$('#use').hidden)U.sig=Y.d+day().ids.join()}};
-document.addEventListener('click',e=>{if(performance.now()<suppressClickUntil&&(e.target.closest('.dy')||e.target.closest('.b1-sheet-grip'))){e.preventDefault();e.stopPropagation();return}
+document.addEventListener('click',e=>{if(performance.now()<suppressClickUntil&&(e.target.closest('.dy')||e.target.closest('.b1-sheet-grip')||e.target.closest('.b1-det-grip')||e.target.closest('.b1-det-peek')||e.target.closest('.b1-mid-view .sheet-sec-hd'))){e.preventDefault();e.stopPropagation();return}
  const stayAdd=e.target.closest('[data-stay-add]');if(stayAdd){stayDraft=null;openStayModal({},stayAdd);return}
  const t=e.target.closest('button');if(!t)return;const d=t.dataset,inUse=!$('#use').hidden;
  if('detMoreClose'in d){closeDetMoreModal();if(d.copy!==undefined){copyText(d.copy);return}if(!d.stayEdit&&!d.stayDel)return}
@@ -1230,6 +1287,7 @@ document.addEventListener('click',e=>{if(performance.now()<suppressClickUntil&&(
  if(d.detMoreDay){const pid=d.detMoreDay;closeDetMoreModal(true);openDayMenu(pid);return}
  if('detTheme'in d){window.TripTheme?.toggle?.();closeDetMoreModal();return}
  if('sheetToggle'in d){if(U&&!U.sel){setSheet(U.sheet==='min'?'mid':U.sheet==='mid'?'full':'mid')}return}
+ if('detSheetToggle'in d){if(isB1Phone()&&U&&U.sel){setMapLarge(!mapLarge)}return}
  if(d.sheetOpen){if(U&&!U.sel){setSheet(d.sheetOpen)}return}
  if('dmClose'in d){closeDayMenu();return}
  if(d.dmMv&&d.dmId){
