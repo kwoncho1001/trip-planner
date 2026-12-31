@@ -1,5 +1,6 @@
 // 전체 여행: 도시 고르기, 순서, 박 수, 도시 사이 이동. 도시 안 일정은 도시 화면에서 짜고 여기에는 금액만 올라온다.
 const isB1Phone=()=>innerWidth<768;
+let mapLarge=false;
 $('#top').innerHTML='<div class="brand-pill"><a class="city" href="index.html">전체 여행</a><span class="brand-sep" aria-hidden="true"></span><span class="sub num hd2"></span></div><div class="top-actions"><button type="button" id="sync-btn" class="btn sync-btn">기기 연결</button><button type="button" class="btn main pk-open" data-open-picker>도시 고르기</button><button type="button" class="fs-btn" aria-label="전체화면으로 보기" aria-pressed="false" hidden></button><button type="button" class="theme-btn" aria-label="다크 모드로 전환" aria-pressed="false"></button></div>';
 window.TripFullscreen?.mountToggle?.($('#top .fs-btn'));
 window.TripTheme?.mountToggle?.($('#top .theme-btn'));
@@ -11,7 +12,7 @@ function syncTripChrome(){
   else pk.setAttribute('data-open-picker','');
  }
  const topEl=$('#top');
- if(topEl)topEl.classList.toggle('is-stuck',isB1Phone()&&scrollY>300);
+ if(topEl)topEl.classList.toggle('is-stuck',isB1Phone()&&!mapLarge&&scrollY>300);
 }
 
 const nm=c=>c==='family'?T.family.name:c==='home'?'한국':(T.cities[c]?.name||c);
@@ -42,17 +43,95 @@ function applyTripFold(){const fr=getFold('tripR');$('#trip').classList.toggle('
 function setTripFold(v){setFold('tripR',v);applyTripFold()}
 applyTripFold();
 
-let pickerOpen=false,reorderOpen=false,insertModalOpen=false,gapIdx=null,qText='',selCountry='',onlyRail=false,showSmall=false,lastTimeline=null,pickerTrigger=null,reorderTrigger=null,insertTrigger=null,pendingInsertId=null,missExpanded=false;
+let pickerOpen=false,reorderOpen=false,insertModalOpen=false,suppressTripClickUntil=0,gapIdx=null,qText='',selCountry='',onlyRail=false,showSmall=false,lastTimeline=null,pickerTrigger=null,reorderTrigger=null,insertTrigger=null,pendingInsertId=null,missExpanded=false;
 const open=new Set();
 
 /* E. 브라우저 뒤로가기: 공통 createOverlayHistory 사용 */
 const overlayH=createOverlayHistory('tripOverlay',()=>{
  if(insertModalOpen){closeInsertModal(true);return}
- if(pickerOpen)closePicker(true);
- if(reorderOpen)closeReorder(true);
+ if(pickerOpen){closePicker(true);return}
+ if(reorderOpen){closeReorder(true);return}
+ if(mapLarge){setTripMapLarge(false,true);return}
 });
 const pushOverlayHist=name=>overlayH.push(name);
 const popOverlayHist=()=>overlayH.pop();
+
+function setTripMapLarge(on,fromPop=false){
+ const next=Boolean(on)&&isB1Phone();
+ const el=$('#trip');
+ if(!el)return;
+ for(const n of $$('.tl,.thumb-dock,.b1-trip-peek',el)){n.style.transform='';n.style.opacity=''}
+ if(mapLarge===next)return;
+ mapLarge=next;
+ el.classList.toggle('map-lg',mapLarge);
+ syncTripChrome();
+ if(mapLarge)pushOverlayHist('map-lg');
+ else if(!fromPop&&!pickerOpen&&!reorderOpen&&!insertModalOpen)popOverlayHist();
+ m.invalidateSize({animate:false});
+ drawMapLayers();
+}
+function bindTripSheetGesture(){
+ const el=$('#trip');if(!el)return;
+ let dg=null;
+ el.addEventListener('pointerdown',e=>{
+  if(!isB1Phone()||pickerOpen||reorderOpen||insertModalOpen||roDrag||e.button>0)return;
+  if(!mapLarge){
+   const grip=e.target.closest('.b1-trip-grip');
+   if(!grip)return;
+   const sheet=$('.tl',el);if(!sheet)return;
+   dg={mode:'down',pid:e.pointerId,sheet,dock:$('.thumb-dock',el),startY:e.clientY,lastY:e.clientY,lastT:performance.now(),vy:0,moved:false};
+   try{grip.setPointerCapture(e.pointerId)}catch{}
+  }else{
+   const peek=e.target.closest('.b1-trip-peek');
+   if(!peek)return;
+   dg={mode:'up',pid:e.pointerId,sheet:peek,startY:e.clientY,lastY:e.clientY,lastT:performance.now(),vy:0,moved:false};
+   try{peek.setPointerCapture(e.pointerId)}catch{}
+  }
+ });
+ el.addEventListener('pointermove',e=>{
+  if(!dg||e.pointerId!==dg.pid)return;
+  const dy=e.clientY-dg.startY;
+  if(!dg.moved&&Math.abs(dy)<6)return;
+  if(!dg.moved){
+   dg.moved=true;
+   el.classList.add('is-dragging');
+   if(dg.mode==='down')m.invalidateSize({animate:false,pan:false});
+  }
+  const now=performance.now(),dt=Math.max(1,now-dg.lastT);
+  dg.vy=(e.clientY-dg.lastY)/dt;dg.lastY=e.clientY;dg.lastT=now;
+  if(dg.mode==='down'){
+   const pull=Math.max(0,dy);
+   dg.sheet.style.transform=pull?`translate3d(0,${Math.round(pull)}px,0)`:'';
+   if(dg.dock){
+    const p=Math.min(1,pull/160);
+    dg.dock.style.transform=pull?`translate3d(0,${Math.round(p*88)}px,0)`:'';
+    dg.dock.style.opacity=pull?String(Math.max(0,1-p*1.2)):'';
+   }
+  }else{
+   const lift=Math.min(0,Math.max(-180,dy));
+   dg.sheet.style.transform=lift?`translate3d(0,${Math.round(lift)}px,0)`:'';
+  }
+ });
+ const finish=e=>{
+  if(!dg||e.pointerId!==dg.pid)return;
+  const d=dg;dg=null;
+  el.classList.remove('is-dragging');
+  d.sheet.style.transform='';
+  if(d.dock){d.dock.style.transform='';d.dock.style.opacity=''}
+  if(!d.moved)return;
+  suppressTripClickUntil=performance.now()+220;
+  const dy=e.clientY-d.startY;
+  if(d.mode==='down'){
+   if(e.type!=='pointercancel'&&(dy>=64||d.vy>0.35))setTripMapLarge(true);
+   else m.invalidateSize({animate:false,pan:false});
+  }else if(e.type!=='pointercancel'&&(dy<=-48||d.vy<-0.35)){
+   setTripMapLarge(false);
+  }
+ };
+ el.addEventListener('pointerup',finish);
+ el.addEventListener('pointercancel',finish);
+}
+bindTripSheetGesture();
 
 function countInRoute(id){let n=0;for(const s of S.stops)if(s.c===id)n++;return n}
 function isInRoute(id){return countInRoute(id)>0}
@@ -314,7 +393,9 @@ function draw(){
  const segGridHtml=`<div class="seg-grid num b1-mob-only${t.segs.length===1?' is-single':''}">${t.segs.map((s,i)=>`<div class="seg-box"><div class="seg-box-hd"><b>${t.segs.length>1?name[i]:'전체'}</b><span>${md(s.from)}–${md(s.to)}</span></div><div class="seg-box-val${s.left<0?' bad':''}">${s.left<0?`${-s.left}박 넘침`:s.left?`${s.left}박 남음`:'딱 맞음'}</div><div class="seg-box-sub">잘 밤 ${s.to-s.from-s.move}${s.move?` (이동 ${s.move}박 뺌)`:''}</div></div>`).join('')}</div>`;
 
  $('.hd2').textContent=`${md(START)}~${md(END)}`;
- $('.tl').innerHTML=`<div class="sheet-handle" aria-hidden="true"></div><div class="sum2"><div class="sum-top"><div class="sum-main num"><p class="budget-kicker b1-mob-only">${won(T.budget)} 예산 · 1명 기준 어림</p><b class="big2">${headCost}</b><span class="bud-line">${budgetLine}</span></div><button type="button" class="btn sum-ro" data-open-reorder>순서·박 수</button>${hasMiss?`<button type="button" class="miss-tog b1-mob-only" data-miss-tog aria-expanded="${missExpanded}">빠진 값 ${missing.length}개<i class="chev" aria-hidden="true"></i></button>`:''}</div><div class="pg" aria-hidden="true"><i style="width:${movePct}%"></i><i class="b" style="width:${cityPct}%"></i></div><div class="sum-meta num"><span class="sum-split"><span><i class="dot-c" aria-hidden="true"></i>도시 <b>${city?won(city):'미정'}</b></span><span><i class="dot-m" aria-hidden="true"></i>이동 <b>${won(move)}</b></span></span>${hasMiss?`<button type="button" class="miss-tog b1-desk-only" data-miss-tog aria-expanded="${missExpanded}">빠진 값 ${missing.length}개<i class="chev" aria-hidden="true"></i></button>`:''}<span class="budget-pct b1-mob-only">${usedPct}% 사용</span></div>${missListHtml}${un.length?`<p class="sum-un sm sub">박 수 미정 · ${un.map(s=>nm(s.c)).join(', ')}</p>`:''}</div>
+ const tripGripHtml=`<div class="b1-trip-grip b1-mob-only"><button type="button" class="b1-handle-btn" data-trip-sheet-toggle aria-label="지도 크게 보기"><span class="sheet-handle" aria-hidden="true"></span></button></div>`;
+ const tripPeekHtml=`<div class="b1-trip-peek b1-mob-only"><button type="button" class="b1-handle-btn" data-trip-sheet-toggle aria-label="일정 보기"><span class="sheet-handle" aria-hidden="true"></span></button><button type="button" class="b1-peek-bar" data-trip-sheet-toggle><strong class="b1-trip-peek-title num">${esc(headCost)} · ${t.stops.length}곳</strong><span class="b1-peek-cta">일정 보기 ⌃</span></button></div>`;
+ $('.tl').innerHTML=`${tripGripHtml}${tripPeekHtml}<div class="sum2"><div class="sum-top"><div class="sum-main num"><p class="budget-kicker b1-mob-only">${won(T.budget)} 예산 · 1명 기준 어림</p><b class="big2">${headCost}</b><span class="bud-line">${budgetLine}</span></div><button type="button" class="btn sum-ro" data-open-reorder>순서·박 수</button>${hasMiss?`<button type="button" class="miss-tog b1-mob-only" data-miss-tog aria-expanded="${missExpanded}">빠진 값 ${missing.length}개<i class="chev" aria-hidden="true"></i></button>`:''}</div><div class="pg" aria-hidden="true"><i style="width:${movePct}%"></i><i class="b" style="width:${cityPct}%"></i></div><div class="sum-meta num"><span class="sum-split"><span><i class="dot-c" aria-hidden="true"></i>도시 <b>${city?won(city):'미정'}</b></span><span><i class="dot-m" aria-hidden="true"></i>이동 <b>${won(move)}</b></span></span>${hasMiss?`<button type="button" class="miss-tog b1-desk-only" data-miss-tog aria-expanded="${missExpanded}">빠진 값 ${missing.length}개<i class="chev" aria-hidden="true"></i></button>`:''}<span class="budget-pct b1-mob-only">${usedPct}% 사용</span></div>${missListHtml}${un.length?`<p class="sum-un sm sub">박 수 미정 · ${un.map(s=>nm(s.c)).join(', ')}</p>`:''}</div>
  ${bar(t)}<div class="sg">${t.segs.map((s,i)=>`<p class="num sg-desk"><b>${t.segs.length>1?name[i]:'전체'}</b> ${md(s.from)}~${md(s.to)} · 잘 수 있는 밤 ${s.to-s.from-s.move}${s.move?` (이동 중 ${s.move}박은 뺌)`:''} · ${s.left<0?`<b class="bad">${-s.left}박 넘침</b>`:s.left?`<b>${s.left}박 남음</b>`:'<b>딱 맞음</b>'}</p>`).join('')}${segGridHtml}</div>
  <p class="hm num"><span class="anchor-dot" aria-hidden="true"></span><span>${mdw(START)} 한국 출발</span></p>${rows}${legCard({...t.home},'home','home')}<p class="hm num"><span class="anchor-dot" aria-hidden="true"></span><span>${mdw(END)} 한국 도착${t.home.arrive!==null&&t.home.arrive>END?` <span class="bad sm num">지금 일정대로면 ${mdw(t.home.arrive)}</span>`:''}</span></p>
  <div class="ad"><button type="button" class="btn main pk-open">도시 고르기</button></div><p class="sub sm trip-footnote">금액은 1명 기준 어림입니다. 여행자 보험, 비자, 통신, 기름값, ATM 수수료, 선물은 들어 있지 않습니다.</p>`;
@@ -349,7 +430,7 @@ function drawMapLayers(){
  const put=[];
  const sz=m.getSize(),mapSize={w:sz.x,h:sz.y};
  const avoidBoxes=mob
-  ?[[sz.x/2,36,sz.x,72],[sz.x-36,sz.y-126,68,196],[sz.x/2,sz.y-18,sz.x,38]]
+  ?[[sz.x/2,36,sz.x,72],[sz.x-36,sz.y-(mapLarge?174:126),68,196],[sz.x/2,sz.y-(mapLarge?46:18),sz.x,mapLarge?92:38]]
   :[[sz.x-32,sz.y-56,64,112],[65,sz.y-46,120,48]];
  const ptsPx=t.stops.map((r,i)=>m.latLngToContainerPoint(pts[i]));
  const dotBoxes=ptsPx.map(q=>[q.x,q.y,30,30]);
@@ -369,6 +450,7 @@ function drawMapLayers(){
   L.marker(pts[i],{title:nm(r.s.c),zIndexOffset:1000,icon:L.divIcon({className:'',iconSize:[0,0],html})}).on('click',()=>{
    if(pickerOpen)closePicker();
    if(reorderOpen)closeReorder();
+   if(mapLarge)setTripMapLarge(false);
    const e=document.getElementById(cardIdOf(i));if(e){e.scrollIntoView({block:'center',behavior:'smooth'});e.classList.add('fl');setTimeout(()=>e.classList.remove('fl'),900)}
   }).addTo(gRoute);
  });
@@ -430,6 +512,7 @@ function pickerTitle(){
 }
 function openPicker(atGap=null,triggerEl=null){
  hideToast();
+ if(mapLarge)setTripMapLarge(false,true);
  if(reorderOpen)closeReorder(true);
  if(triggerEl)pickerTrigger=triggerEl;
  if(getFold('tripR'))setTripFold(false);
@@ -523,6 +606,7 @@ function drawPickerList(){
 /* A2. 순서·박 수 패널 */
 function openReorder(triggerEl=null){
  hideToast();
+ if(mapLarge)setTripMapLarge(false,true);
  if(pickerOpen)closePicker(true);
  if(triggerEl)reorderTrigger=triggerEl;
  if(getFold('tripR'))setTripFold(false);
@@ -724,9 +808,11 @@ window.TripSync?.init?.({
 });
 
 window.addEventListener('scroll',updateSlimBar,{passive:true});
-window.addEventListener('resize',()=>{fitBarLabels();updateSlimBar()});
+window.addEventListener('resize',()=>{if(!isB1Phone()&&mapLarge)setTripMapLarge(false,true);fitBarLabels();updateSlimBar()});
 
 document.addEventListener('click',e=>{
+ if(performance.now()<suppressTripClickUntil&&(e.target.closest('.b1-trip-grip')||e.target.closest('.b1-trip-peek'))){e.preventDefault();e.stopPropagation();return}
+ if(e.target.closest('[data-trip-sheet-toggle]')){setTripMapLarge(!mapLarge);return}
  if(e.target.closest('[data-fold="r"]')){setTripFold(!getFold('tripR'));return}
  const openBtn=e.target.closest('[data-open-picker], .pk-open');
  if(openBtn){openPicker(null,openBtn);return}
@@ -794,6 +880,7 @@ document.addEventListener('keydown',e=>{
   if(insertModalOpen)closeInsertModal();
   else if(pickerOpen)closePicker();
   else if(reorderOpen)closeReorder();
+  else if(mapLarge)setTripMapLarge(false);
  }
 });
 

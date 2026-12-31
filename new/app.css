@@ -1773,14 +1773,66 @@ body:not(.tr) #top .top-actions,
  #trip .cpop-im{height:68px}
 
  /* 아래에서 올라오는 둥근 시트 */
+ #trip.is-dragging:not(.map-lg) .mw{height:100dvh;min-height:100dvh}
+ #trip.is-dragging:not(.map-lg) .leaflet-control-zoom,
+ #trip.is-dragging:not(.map-lg) .mtog,
+ #trip.is-dragging:not(.map-lg) .loc-btn,
+ #trip.is-dragging:not(.map-lg) .leaflet-control-attribution{opacity:0;pointer-events:none}
+ #trip.is-dragging .tl,
+ #trip.is-dragging .thumb-dock,
+ #trip.is-dragging .b1-trip-peek{transition:none!important}
  #trip .tl{
   position:relative;z-index:20;margin-top:var(--trip-map-vis);
   min-height:calc(100dvh - var(--trip-map-vis));
-  padding:10px 18px calc(104px + env(safe-area-inset-bottom));
+  padding:0 18px calc(104px + env(safe-area-inset-bottom));
   border-left:0;background:var(--bg-sheet);
   border-radius:var(--r-sheet) var(--r-sheet) 0 0;box-shadow:var(--shadow-sheet);
-  overflow:visible;
+  overflow:visible;transition:transform 240ms var(--ease-drawer);
  }
+ body.tr .b1-trip-grip.b1-mob-only{
+  display:block;touch-action:none;user-select:none;padding:10px 0 2px;
+ }
+ body.tr .b1-trip-grip .b1-handle-btn,
+ body.tr .b1-trip-peek .b1-handle-btn{
+  position:relative;display:flex;align-items:center;justify-content:center;
+  width:100%;min-height:24px;padding:0 0 8px;
+ }
+ body.tr .b1-trip-grip .b1-handle-btn::before,
+ body.tr .b1-trip-peek .b1-handle-btn::before{content:"";position:absolute;inset:-10px 0 -8px}
+ body.tr .b1-trip-grip .sheet-handle,
+ body.tr .b1-trip-peek .sheet-handle{margin:0}
+ #trip:not(.map-lg) .b1-trip-peek{display:none!important}
+ #trip.map-lg .mw{height:100dvh;min-height:100dvh}
+ #trip.map-lg .tl{
+  position:fixed;top:0;left:0;right:0;margin-top:0;min-height:0;height:0;padding:0;
+  background:transparent;box-shadow:none;z-index:900;pointer-events:none;
+ }
+ #trip.map-lg .tl>:not(.b1-trip-peek),
+ #trip.map-lg .thumb-dock{display:none!important}
+ #trip.map-lg .b1-trip-peek{
+  display:block;position:fixed;left:0;right:0;bottom:0;z-index:900;
+  pointer-events:auto;touch-action:none;user-select:none;
+  padding:10px 18px max(14px,env(safe-area-inset-bottom));
+  background:var(--bg-sheet);border-radius:var(--r-sheet) var(--r-sheet) 0 0;
+  box-shadow:var(--shadow-sheet);transition:transform 220ms var(--ease-drawer);
+ }
+ #trip.map-lg .b1-trip-peek .b1-handle-btn{min-height:18px;padding:0 0 8px}
+ #trip.map-lg .b1-trip-peek .b1-peek-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  width:100%;min-height:30px;padding:0;
+ }
+ #trip.map-lg .b1-trip-peek .b1-trip-peek-title{
+  font-size:15px;font-weight:750;letter-spacing:-.02em;color:var(--ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
+ }
+ #trip.map-lg .b1-trip-peek .b1-peek-cta{
+  font-size:12.5px;font-weight:700;color:var(--go-text);
+  padding:4px 10px;border-radius:var(--r-pill);background:var(--go-soft);flex-shrink:0;
+ }
+ #trip.map-lg .mtog{bottom:calc(92px + env(safe-area-inset-bottom))}
+ #trip.map-lg .leaflet-control-zoom{bottom:calc(136px + env(safe-area-inset-bottom))}
+ #trip.map-lg .loc-btn{bottom:calc(234px + env(safe-area-inset-bottom))}
+ #trip.map-lg .leaflet-control-attribution{bottom:calc(92px + env(safe-area-inset-bottom))}
 
  /* 예산 히어로 */
  #trip .sum2{
@@ -3060,6 +3112,8 @@ body:not(.tr) #top .top-actions,
 @media(max-width:767px) and (prefers-reduced-motion:reduce){
  body.tr #top,
  body.tr .brand-pill,
+ #trip .tl,
+ #trip .b1-trip-peek,
  body.use-on #top,
  body.use-on #use .sd,
  body.use-on #use .dy,
